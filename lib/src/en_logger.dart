@@ -942,30 +942,16 @@ class EnLogger {
   }
 
   Future<void> _close() async {
-    // Always awaits, even without pending tasks: handlers must not run before
+    // Awaits even without pending writes: handlers must not run before
     // [_closeResult] is set, or a hook calling [close] would recurse.
-    do {
-      await Future.wait(_pendingTasks);
-    } while (_pendingTasks.isNotEmpty);
+    await Future.wait(_pendingTasks);
 
-    // Each wait leaves time for new instances, handlers or writes,
-    // so everything is checked again after it.
-    while (true) {
-      if (_instances.isNotEmpty) {
-        final instances = _instances.toList();
-        _instances.clear();
-        await Future.wait(instances.map((i) => i.close()));
-        continue;
-      }
-
-      final pendingWrites = {
-        for (final handler in _unsharedHandlers())
-          ...?_sharedState.pendingWrites[handler],
-      };
-      if (pendingWrites.isEmpty) {
-        break;
-      }
-      await Future.wait(pendingWrites);
+    // While waiting, other code can create instances or move handlers:
+    // repeat until nothing is left.
+    var remaining = _closeInstancesAndGetWrites();
+    while (remaining.isNotEmpty) {
+      await Future.wait(remaining);
+      remaining = _closeInstancesAndGetWrites();
     }
 
     // No `await` between the last check and the release of the handlers:
@@ -975,6 +961,19 @@ class EnLogger {
     _sharedState.openLoggers.remove(this);
 
     await Future.wait(handlersToClose.map(_closeHandler));
+  }
+
+  /// Closes the instances created from this logger and returns what to wait for
+  /// before releasing the handlers: the closing of those instances and the
+  /// pending writes to the handlers that only this logger holds.
+  List<Future<void>> _closeInstancesAndGetWrites() {
+    final remaining = [
+      for (final instance in _instances) instance.close(),
+      for (final handler in _unsharedHandlers())
+        ...?_sharedState.pendingWrites[handler],
+    ];
+    _instances.clear();
+    return remaining;
   }
 
   /// The distinct handlers of this logger that no other open logger

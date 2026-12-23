@@ -284,7 +284,7 @@ final handler = JsonLogHandler.custom(printCallback: stderr.writeln);
 
 ### MemoryLogHandler
 
-Keeps the last `capacity` logs (default `1000`) in memory: each one is a read-only copy of the `EnLoggerEntry` received by `write`. When the capacity is exceeded the oldest entry is dropped. A capacity below 1 throws a `RangeError`.
+Keeps the last `capacity` logs (default `1000`) in memory, as the `EnLoggerEntry` objects received by `write`. When the capacity is exceeded the oldest entry is dropped. A capacity below 1 throws a `RangeError`.
 
 Logs are written asynchronously: read `entries` after `await logger.close()` (or once the event loop has run). Closing the logger doesn't empty the handler, while `clear()` does.
 

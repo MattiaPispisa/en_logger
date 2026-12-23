@@ -71,23 +71,7 @@ class MemoryLogHandler extends EnLoggerHandler {
 
   @override
   void write(EnLoggerEntry entry) {
-    final data = entry.data;
-    _entries.add(
-      EnLoggerEntry(
-        message: entry.message,
-        severity: entry.severity,
-        timestamp: entry.timestamp,
-        eventId: entry.eventId,
-        tags: Map<String, dynamic>.unmodifiable(entry.tags),
-        sequenceNumber: entry.sequenceNumber,
-        prefix: entry.prefix,
-        error: entry.error,
-        stackTrace: entry.stackTrace,
-        data: data == null ? null : List<EnLoggerData>.unmodifiable(data),
-        isolateName: entry.isolateName,
-        callerInfo: entry.callerInfo,
-      ),
-    );
+    _entries.add(entry);
 
     if (_entries.length > capacity) {
       _entries.removeFirst();

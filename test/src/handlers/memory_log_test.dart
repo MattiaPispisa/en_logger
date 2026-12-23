@@ -5,8 +5,6 @@ import 'package:test/scaffolding.dart';
 void _write(
   EnLoggerHandler handler, {
   String message = 'message',
-  Map<String, dynamic>? tags,
-  List<EnLoggerData>? data,
 }) {
   handler.write(
     EnLoggerEntry(
@@ -14,9 +12,8 @@ void _write(
       severity: Severity.debug,
       timestamp: DateTime.utc(2025),
       eventId: 'id',
-      tags: tags ?? {},
+      tags: {},
       sequenceNumber: 0,
-      data: data,
     ),
   );
 }
@@ -138,24 +135,19 @@ void main() {
       expect(entries.map((entry) => entry.message), ['first']);
     });
 
-    test('should not be affected by later changes to tags and data', () {
-      const item = EnLoggerData(
-        name: 'name',
-        content: 'content',
-        description: 'description',
+    test('should keep the same entry it receives', () {
+      final entry = EnLoggerEntry(
+        message: 'message',
+        severity: Severity.debug,
+        timestamp: DateTime.utc(2025),
+        eventId: 'id',
+        tags: const {},
+        sequenceNumber: 0,
       );
-      final tags = <String, dynamic>{'key': 'value'};
-      final data = [item];
 
-      _write(handler, tags: tags, data: data);
-      tags['other'] = 'value';
-      data.add(item);
+      handler.write(entry);
 
-      final entry = handler.entries.single;
-      expect(entry.tags, {'key': 'value'});
-      expect(entry.data, [same(item)]);
-      expect(entry.tags.clear, throwsUnsupportedError);
-      expect(entry.data!.clear, throwsUnsupportedError);
+      expect(handler.entries.single, same(entry));
     });
 
     test('should be empty after clear and keep logging', () {

@@ -2,67 +2,11 @@
 
 ### Changed
 
-- **BREAKING:** `EnLoggerHandler.write` receives an `EnLoggerEntry` and returns `FutureOr<void>`. Both `void` and `Future<void>` overrides are still valid.
-- **BREAKING:** the same entry goes to all handlers, with read-only `tags` and `data`. Handlers that modified them must copy them first.
-- **BREAKING:** the minimum SDK is now Dart 3.0.
-- **BREAKING:** `EnLoggerEntry` and `EnLoggerData` are `final class`, so they can't be extended, implemented or mocked.
-- A tag whose `toString()` throws is now reported to `onError` once only, with a `null` `handler`.
-
-### Migration from 2.x
-
-Change the signature of `write` and read the values from the entry. Before:
-
-```dart
-class FileHandler extends EnLoggerHandler {
-  @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
-    _logToFile('${severity.name}: $message');
-  }
-}
-```
-
-After:
-
-```dart
-class FileHandler extends EnLoggerHandler {
-  @override
-  void write(EnLoggerEntry entry) {
-    _logToFile('${entry.severity.name}: ${entry.message}');
-  }
-}
-```
-
-If you modify `tags` or `data`, work on a copy, e.g. `Map.of(entry.tags)`. The lists inside `tags` are read-only too.
-
-With [mocktail](https://pub.dev/packages/mocktail), `any()` and `captureAny()` on `write` need a fallback value. `EnLoggerEntry` can't be faked, so register a real one:
-
-```dart
-setUpAll(() {
-  registerFallbackValue(
-    EnLoggerEntry(
-      message: '',
-      severity: Severity.debug,
-      timestamp: DateTime(2026),
-      eventId: '',
-      tags: const {},
-      sequenceNumber: 0,
-    ),
-  );
-});
-```
+- **BREAKING:** `EnLoggerHandler.write` now receives a single `EnLoggerEntry` and returns `FutureOr<void>`.
+- **BREAKING:** The entry is shared by all the handlers: its `tags` and `data` are read-only.
+- **BREAKING:** `EnLoggerEntry` and `EnLoggerData` are now `final` classes.
+- **BREAKING:** The minimum SDK is now Dart 3.0.
+- A tag whose `toString()` throws is now reported to `onError` only once, with a `null` `handler`.
 
 ## [2.2.0] - 2026-12-23
 

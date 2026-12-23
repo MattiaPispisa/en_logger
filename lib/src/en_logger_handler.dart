@@ -16,18 +16,14 @@ import 'package:en_logger/en_logger.dart';
 /// ```dart
 /// class SentryHandler extends EnLoggerHandler {
 ///   @override
-///   void write(
-///     String message, {
-///     required Severity severity,
-///     String? prefix,
-///     StackTrace? stackTrace,
-///     List<EnLoggerData>? data,
-///   }) {
-///     final formattedPrefix = prefixFormat?.format(prefix);
+///   void write(EnLoggerEntry entry) {
+///     final prefix = entry.prefix;
+///     final formattedPrefix =
+///         prefix != null ? prefixFormat?.format(prefix) : null;
 ///     final prettyMessage = formattedPrefix != null ?
-///       '$formattedPrefix $message' : message;
-///     if (severity.atLeastError) {
-///       Sentry.captureException(prettyMessage, stackTrace: stackTrace);
+///       '$formattedPrefix ${entry.message}' : entry.message;
+///     if (entry.severity.atLeastError) {
+///       Sentry.captureException(prettyMessage, stackTrace: entry.stackTrace);
 ///       return;
 ///     }
 ///
@@ -72,39 +68,20 @@ abstract class EnLoggerHandler {
   /// processes log messages.
   ///
   /// ## Parameters
-  /// [message] - The content to show (already resolved; lazy evaluation
-  /// is done at logger level when [can] is true for at least one handler).
+  /// [entry] - The log to write. Each value is described on the fields of
+  /// [EnLoggerEntry].
   ///
-  /// [severity] - The severity level of the log message.
+  /// [EnLogger] passes the same [entry] to all its handlers, so it is
+  /// read-only: changing [EnLoggerEntry.tags], a list inside them or
+  /// [EnLoggerEntry.data] throws an [UnsupportedError].
   ///
-  /// [prefix] - Optional message prefix.
-  /// May be formatted according to [prefixFormat] if set.
+  /// ## Waiting and errors
+  /// The logger waits for the returned future before writing the next log,
+  /// and [EnLogger.close] waits for it too.
   ///
-  /// [error] - Optional error object associated with the log message.
-  ///
-  /// [stackTrace] - Optional stack trace associated with the log message.
-  /// Typically provided for error-level messages.
-  ///
-  /// [data] - Optional list of additional data relating to the message.
-  ///
-  /// [tags] - Optional map of additional tags to attach to the log message.
-  ///
-  /// [eventId] - A unique identifier (UUID v4) for this specific log event.
-  ///
-  /// [timestamp] - The exact [DateTime] when the log event was generated.
-  /// Captured immediately upon method call,
-  /// **before any async queueing or processing**.
-  ///
-  /// [sequenceNumber] - A globally incrementing counter starting from 0.
-  /// Guarantees the absolute chronological creation order of logs
-  /// within the app lifecycle.
-  ///
-  /// [isolateName] - The name of the isolate where the log was generated.
-  /// `null` on platforms without isolates (e.g. Web).
-  ///
-  /// [callerInfo] - Indicates the exact location in your source code
-  /// where the log was emitted.
-  /// Not available on Web (always `null`).
+  /// An error thrown here is reported to the `onError` callback of the logger
+  /// together with this handler. The other handlers and the following logs
+  /// are still written.
   ///
   /// ## Closing
   /// {@template en_logger_close_warning}
@@ -116,20 +93,7 @@ abstract class EnLoggerHandler {
   /// {@endtemplate}
   ///
   /// {@macro en_logger_handler_example}
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  });
+  FutureOr<void> write(EnLoggerEntry entry);
 
   /// Called when the logger is closing, to release the resources held by this
   /// handler (e.g. send the last batch, close a file).
@@ -167,8 +131,8 @@ abstract class EnLoggerHandler {
   ///   final List<String> _batch = [];
   ///
   ///   @override
-  ///   Future<void> write(String message, {/* ... */}) async {
-  ///     _batch.add(message);
+  ///   Future<void> write(EnLoggerEntry entry) async {
+  ///     _batch.add(entry.message);
   ///     if (_batch.length >= 50) {
   ///       await _flush();
   ///     }

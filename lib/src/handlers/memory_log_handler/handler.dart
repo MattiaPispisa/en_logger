@@ -70,34 +70,22 @@ class MemoryLogHandler extends EnLoggerHandler {
   void clear() => _entries.clear();
 
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
+  void write(EnLoggerEntry entry) {
+    final data = entry.data;
     _entries.add(
       EnLoggerEntry(
-        message: message,
-        severity: severity,
-        timestamp: timestamp,
-        eventId: eventId,
-        tags: Map<String, dynamic>.unmodifiable(tags),
-        sequenceNumber: sequenceNumber,
-        prefix: prefix,
-        error: error,
-        stackTrace: stackTrace,
+        message: entry.message,
+        severity: entry.severity,
+        timestamp: entry.timestamp,
+        eventId: entry.eventId,
+        tags: Map<String, dynamic>.unmodifiable(entry.tags),
+        sequenceNumber: entry.sequenceNumber,
+        prefix: entry.prefix,
+        error: entry.error,
+        stackTrace: entry.stackTrace,
         data: data == null ? null : List<EnLoggerData>.unmodifiable(data),
-        isolateName: isolateName,
-        callerInfo: callerInfo,
+        isolateName: entry.isolateName,
+        callerInfo: entry.callerInfo,
       ),
     );
 

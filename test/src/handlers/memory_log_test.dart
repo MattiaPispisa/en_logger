@@ -9,13 +9,15 @@ void _write(
   List<EnLoggerData>? data,
 }) {
   handler.write(
-    message,
-    severity: Severity.debug,
-    timestamp: DateTime.utc(2025),
-    eventId: 'id',
-    tags: tags ?? {},
-    sequenceNumber: 0,
-    data: data,
+    EnLoggerEntry(
+      message: message,
+      severity: Severity.debug,
+      timestamp: DateTime.utc(2025),
+      eventId: 'id',
+      tags: tags ?? {},
+      sequenceNumber: 0,
+      data: data,
+    ),
   );
 }
 
@@ -41,18 +43,20 @@ void main() {
       );
 
       handler.write(
-        'message',
-        severity: Severity.error,
-        timestamp: timestamp,
-        eventId: 'event',
-        tags: {'key': 1},
-        sequenceNumber: 7,
-        prefix: 'prefix',
-        error: error,
-        stackTrace: stackTrace,
-        data: [data],
-        isolateName: 'isolate',
-        callerInfo: 'caller',
+        EnLoggerEntry(
+          message: 'message',
+          severity: Severity.error,
+          timestamp: timestamp,
+          eventId: 'event',
+          tags: {'key': 1},
+          sequenceNumber: 7,
+          prefix: 'prefix',
+          error: error,
+          stackTrace: stackTrace,
+          data: [data],
+          isolateName: 'isolate',
+          callerInfo: 'caller',
+        ),
       );
 
       final entry = handler.entries.single;

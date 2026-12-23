@@ -3,8 +3,11 @@ import 'package:en_logger/en_logger.dart';
 /// {@template en_logger_entry}
 /// # EnLoggerEntry
 /// ## Description
-/// A single log event: every value received by [EnLoggerHandler.write],
-/// kept as it is.
+/// A single log event, received by [EnLoggerHandler.write].
+///
+/// [EnLogger] creates one entry per log and passes it to all the handlers:
+/// its [tags], the lists inside them and its [data] can't be modified.
+/// The constructor keeps the collections it receives as they are.
 ///
 /// Use [toJson] to get a representation that can be encoded with `jsonEncode`.
 ///
@@ -30,7 +33,7 @@ final class EnLoggerEntry {
   /// ## Description
   /// Creates a new [EnLoggerEntry] instance.
   ///
-  /// The parameters are the same as [EnLoggerHandler.write], all named.
+  /// Each parameter is described on the field with the same name.
   ///
   /// {@macro en_logger_entry}
   const EnLoggerEntry({
@@ -48,40 +51,50 @@ final class EnLoggerEntry {
     this.callerInfo,
   });
 
-  /// The content of the log message.
+  /// The content to show (already resolved; lazy evaluation is done at logger
+  /// level when [EnLoggerHandler.can] is true for at least one handler).
   final String message;
 
   /// The severity level of the log message.
   final Severity severity;
 
-  /// When the log event was generated.
+  /// The exact [DateTime] when the log event was generated.
+  /// Captured immediately upon method call,
+  /// **before any async queueing or processing**.
   final DateTime timestamp;
 
-  /// Unique identifier of the log event.
+  /// A unique identifier (UUID v4) for this specific log event.
   final String eventId;
 
-  /// Additional tags attached to the log message.
+  /// Additional tags attached to the log message. Empty if there are none.
   final Map<String, dynamic> tags;
 
-  /// Creation order of the log within the app lifecycle.
+  /// A globally incrementing counter starting from 0.
+  /// Guarantees the absolute chronological creation order of logs
+  /// within the app lifecycle.
   final int sequenceNumber;
 
-  /// Message prefix, not formatted.
+  /// Optional message prefix, not formatted.
+  /// May be formatted according to [EnLoggerHandler.prefixFormat] if set.
   final String? prefix;
 
-  /// Error object associated with the log message.
+  /// Optional error object associated with the log message.
   final Object? error;
 
-  /// Stack trace associated with the log message.
+  /// Optional stack trace associated with the log message.
+  /// Typically provided for error-level messages.
   final StackTrace? stackTrace;
 
-  /// Additional data relating to the message.
+  /// Optional list of additional data relating to the message.
   final List<EnLoggerData>? data;
 
-  /// Name of the isolate where the log was generated.
+  /// The name of the isolate where the log was generated.
+  /// `null` on platforms without isolates (e.g. Web).
   final String? isolateName;
 
-  /// Location in the source code where the log was emitted.
+  /// The exact location in the source code where the log was emitted.
+  /// `null` unless `includeCallerInfo` is enabled on the logger.
+  /// Not available on Web (always `null`).
   final String? callerInfo;
 
   /// Converts the entry to a map that `jsonEncode` accepts.

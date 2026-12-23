@@ -25,15 +25,17 @@ void _write(
   StackTrace? stackTrace,
 }) {
   handler.write(
-    message,
-    severity: Severity.error,
-    timestamp: DateTime.utc(2025),
-    eventId: 'id',
-    tags: {},
-    sequenceNumber: 0,
-    prefix: prefix,
-    error: error,
-    stackTrace: stackTrace,
+    EnLoggerEntry(
+      message: message,
+      severity: Severity.error,
+      timestamp: DateTime.utc(2025),
+      eventId: 'id',
+      tags: {},
+      sequenceNumber: 0,
+      prefix: prefix,
+      error: error,
+      stackTrace: stackTrace,
+    ),
   );
 }
 

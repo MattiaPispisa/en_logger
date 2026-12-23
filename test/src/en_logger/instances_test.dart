@@ -5,6 +5,8 @@ import 'package:test/scaffolding.dart';
 import 'helpers.dart';
 
 void main() {
+  setUpAll(() => registerFallbackValue(fallbackEntry));
+
   group(
     'EnLogger',
     () {
@@ -29,17 +31,14 @@ void main() {
 
           verify(
             () => mockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              prefix: 'prefix',
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: 'prefix',
+                  data: null,
+                ),
+              ),
             ),
           ).called(1);
 
@@ -49,16 +48,14 @@ void main() {
 
           verify(
             () => mockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: null,
+                  data: null,
+                ),
+              ),
             ),
           ).called(1);
         },
@@ -88,16 +85,14 @@ void main() {
 
           verify(
             () => mockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: null,
+                  data: null,
+                ),
+              ),
             ),
           ).called(1);
 
@@ -107,16 +102,14 @@ void main() {
 
           verifyNever(
             () => mockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: null,
+                  data: null,
+                ),
+              ),
             ),
           );
         },
@@ -153,32 +146,26 @@ void main() {
 
           verify(
             () => mockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              prefix: 'prefix',
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: 'prefix',
+                  data: null,
+                ),
+              ),
             ),
           ).called(1);
           verify(
             () => secondMockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              prefix: 'prefix',
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: 'prefix',
+                  data: null,
+                ),
+              ),
             ),
           ).called(1);
 
@@ -188,17 +175,14 @@ void main() {
 
           verifyNever(
             () => secondMockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              prefix: 'prefix',
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: 'prefix',
+                  data: null,
+                ),
+              ),
             ),
           );
         },
@@ -225,32 +209,26 @@ void main() {
 
         verify(
           () => mockHandler.write(
-            'debug',
-            stackTrace: any(named: 'stackTrace'),
-            severity: Severity.debug,
-            prefix: 'prefix',
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: any(named: 'tags'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
+            any(
+              that: isEntry(
+                message: 'debug',
+                severity: Severity.debug,
+                prefix: 'prefix',
+                data: null,
+              ),
+            ),
           ),
         ).called(1);
         verify(
           () => mockHandler.write(
-            'debug2',
-            stackTrace: any(named: 'stackTrace'),
-            severity: Severity.debug,
-            prefix: 'prefix2',
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: any(named: 'tags'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
+            any(
+              that: isEntry(
+                message: 'debug2',
+                severity: Severity.debug,
+                prefix: 'prefix2',
+                data: null,
+              ),
+            ),
           ),
         ).called(1);
       });
@@ -289,32 +267,26 @@ void main() {
           // test mockHandler is removed only from the new logger instance
           verifyNever(
             () => mockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              prefix: 'prefix',
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: 'prefix',
+                  data: null,
+                ),
+              ),
             ),
           );
           verify(
             () => secondMockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              prefix: 'prefix',
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: 'prefix',
+                  data: null,
+                ),
+              ),
             ),
           ).called(1);
 
@@ -324,16 +296,14 @@ void main() {
 
           verify(
             () => mockHandler.write(
-              'debug',
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'debug',
+                  severity: Severity.debug,
+                  prefix: null,
+                  data: null,
+                ),
+              ),
             ),
           ).called(1);
         },

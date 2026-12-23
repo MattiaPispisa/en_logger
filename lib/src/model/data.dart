@@ -6,6 +6,9 @@
 /// Use this class to attach additional contextual information to log messages,
 /// such as serialized responses, file contents, or other relevant data.
 ///
+/// A minor release may add optional fields: for this reason the class cannot be
+/// extended or implemented.
+///
 /// ## Example:
 /// ```dart
 /// final data = EnLoggerData(
@@ -20,7 +23,7 @@
 /// );
 /// ```
 /// {@endtemplate}
-class EnLoggerData {
+final class EnLoggerData {
   /// # Constructor
   /// ## Description
   /// Creates a new [EnLoggerData] instance.

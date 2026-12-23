@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:en_logger/en_logger.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:test/expect.dart';
 import 'package:test/scaffolding.dart';
+
+import 'helpers.dart';
 
 /// Records writes and closes, in order, once they are completed.
 ///
@@ -410,4 +413,222 @@ void main() {
       expect(parentHandler.closeCalls, 1);
     });
   });
+
+  group(
+    'EnLogger',
+    () {
+      test('close should ignore new logs', () async {
+        registerFallbackValue(Severity.debug);
+
+        final mockHandler = MockHandler();
+        when(
+          () => mockHandler.can(
+            severity: any(named: 'severity'),
+            prefix: any(named: 'prefix'),
+          ),
+        ).thenReturn(true);
+
+        final logger = EnLogger()..addHandler(mockHandler);
+
+        await logger.close();
+
+        logger
+          ..debug('should be ignored')
+          ..lazyDebug(() => 'should be ignored');
+
+        await Future<void>.delayed(Duration.zero);
+
+        verifyNever(
+          () => mockHandler.write(
+            any(),
+            severity: any(named: 'severity'),
+            prefix: any(named: 'prefix'),
+            stackTrace: any(named: 'stackTrace'),
+            data: any(named: 'data'),
+            timestamp: any(named: 'timestamp'),
+            eventId: any(named: 'eventId'),
+            sequenceNumber: any(named: 'sequenceNumber'),
+            tags: any(named: 'tags'),
+            error: any(named: 'error'),
+            callerInfo: any(named: 'callerInfo'),
+            isolateName: any(named: 'isolateName'),
+          ),
+        );
+      });
+
+      test('close should await pending lazy evaluations', () async {
+        registerFallbackValue(Severity.debug);
+
+        final mockHandler = MockHandler();
+        when(
+          () => mockHandler.can(
+            severity: any(named: 'severity'),
+            prefix: any(named: 'prefix'),
+          ),
+        ).thenReturn(true);
+
+        final logger = EnLogger()..addHandler(mockHandler);
+
+        final completer = Completer<String>();
+
+        // Start a lazy log that is delayed by the completer
+        logger.lazyDebug(() => completer.future);
+
+        final closeFuture = logger.close();
+
+        // Ensure close is pending
+        var isCloseCompleted = false;
+        closeFuture.whenComplete(() => isCloseCompleted = true).ignore();
+
+        await Future<void>.delayed(Duration.zero);
+        expect(isCloseCompleted, isFalse);
+
+        // Complete the lazy evaluation
+        completer.complete('delayed log');
+
+        // Now await the close
+        await closeFuture;
+
+        expect(isCloseCompleted, isTrue);
+
+        verify(
+          () => mockHandler.write(
+            'delayed log',
+            severity: Severity.debug,
+            prefix: any(named: 'prefix'),
+            stackTrace: any(named: 'stackTrace'),
+            data: any(named: 'data'),
+            timestamp: any(named: 'timestamp'),
+            eventId: any(named: 'eventId'),
+            sequenceNumber: any(named: 'sequenceNumber'),
+            tags: any(named: 'tags'),
+            error: any(named: 'error'),
+            callerInfo: any(named: 'callerInfo'),
+            isolateName: any(named: 'isolateName'),
+          ),
+        ).called(1);
+      });
+
+      test('close should cascade to configured instances', () async {
+        registerFallbackValue(Severity.debug);
+
+        final mockHandler = MockHandler();
+        when(
+          () => mockHandler.can(
+            severity: any(named: 'severity'),
+            prefix: any(named: 'prefix'),
+          ),
+        ).thenReturn(true);
+
+        final logger = EnLogger()..addHandler(mockHandler);
+        final childLogger = logger.getConfiguredInstance(prefix: 'child');
+
+        await logger.close();
+
+        // The child logger should also be disposed and ignore new logs
+        childLogger.debug('should be ignored by child');
+
+        await Future<void>.delayed(Duration.zero);
+
+        verifyNever(
+          () => mockHandler.write(
+            any(),
+            severity: any(named: 'severity'),
+            prefix: any(named: 'prefix'),
+            stackTrace: any(named: 'stackTrace'),
+            data: any(named: 'data'),
+            timestamp: any(named: 'timestamp'),
+            eventId: any(named: 'eventId'),
+            sequenceNumber: any(named: 'sequenceNumber'),
+            tags: any(named: 'tags'),
+            error: any(named: 'error'),
+            callerInfo: any(named: 'callerInfo'),
+            isolateName: any(named: 'isolateName'),
+          ),
+        );
+
+        expect(childLogger.closed, isTrue);
+      });
+
+      test('dispose should work synchronously and initiate closing', () async {
+        registerFallbackValue(Severity.debug);
+
+        final mockHandler = MockHandler();
+        when(
+          () => mockHandler.can(
+            severity: any(named: 'severity'),
+            prefix: any(named: 'prefix'),
+          ),
+        ).thenReturn(true);
+
+        final logger = EnLogger()
+          ..addHandler(mockHandler)
+          ..dispose();
+
+        expect(logger.closed, isTrue);
+
+        logger.debug('should be ignored');
+
+        await Future<void>.delayed(Duration.zero);
+
+        verifyNever(
+          () => mockHandler.write(
+            any(),
+            severity: any(named: 'severity'),
+            prefix: any(named: 'prefix'),
+            stackTrace: any(named: 'stackTrace'),
+            data: any(named: 'data'),
+            timestamp: any(named: 'timestamp'),
+            eventId: any(named: 'eventId'),
+            sequenceNumber: any(named: 'sequenceNumber'),
+            tags: any(named: 'tags'),
+            error: any(named: 'error'),
+            callerInfo: any(named: 'callerInfo'),
+            isolateName: any(named: 'isolateName'),
+          ),
+        );
+      });
+
+      test(
+          'multiple calls to close and dispose should do nothing and not throw',
+          () async {
+        final logger = EnLogger();
+
+        expect(logger.dispose, returnsNormally);
+        expect(logger.closed, isTrue);
+
+        expect(logger.dispose, returnsNormally);
+
+        await expectLater(logger.close(), completes);
+        await expectLater(logger.close(), completes);
+
+        expect(logger.closed, isTrue);
+      });
+
+      test(
+          'close should complete even if a lazy evaluation throws an exception',
+          () async {
+        registerFallbackValue(Severity.debug);
+
+        final mockHandler = MockHandler();
+        when(
+          () => mockHandler.can(
+            severity: any(named: 'severity'),
+            prefix: any(named: 'prefix'),
+          ),
+        ).thenReturn(true);
+
+        final logger = EnLogger()
+          ..addHandler(mockHandler)
+          ..lazyDebug(() async {
+            await Future<void>.delayed(Duration.zero);
+            throw Exception('Simulated lazy evaluation error');
+          });
+
+        await expectLater(logger.close(), completion(isA<void>()));
+
+        expect(logger.closed, isTrue);
+      });
+    },
+  );
 }

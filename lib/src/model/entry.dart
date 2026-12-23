@@ -5,10 +5,6 @@ import 'package:en_logger/en_logger.dart';
 /// ## Description
 /// A single log event, received by [EnLoggerHandler.write].
 ///
-/// [EnLogger] creates one entry per log and passes it to all the handlers:
-/// its [tags], the lists inside them and its [data] can't be modified.
-/// The constructor keeps the collections it receives as they are.
-///
 /// Use [toJson] to get a representation that can be encoded with `jsonEncode`.
 ///
 /// ## Example:

@@ -17,6 +17,8 @@ class _User {
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(fallbackEntry));
+
   group(
     'EnLogger',
     () {
@@ -55,23 +57,16 @@ void main() {
 
         final verification = verify(
           () => mockHandler.write(
-            'test message',
-            prefix: any(named: 'prefix'),
-            severity: any(named: 'severity'),
-            stackTrace: any(named: 'stackTrace'),
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: captureAny(named: 'tags'),
-            data: any(named: 'data'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
+            captureAny(
+              that: isEntry(
+                message: 'test message',
+              ),
+            ),
           ),
         )..called(1);
 
         final capturedTags =
-            verification.captured.first as Map<String, dynamic>;
+            (verification.captured.first as EnLoggerEntry).tags;
 
         expect(capturedTags, isA<Map<String, dynamic>>());
         expect(capturedTags.length, equals(3));
@@ -115,23 +110,16 @@ void main() {
 
         final verification = verify(
           () => mockHandler.write(
-            'test message',
-            prefix: any(named: 'prefix'),
-            severity: any(named: 'severity'),
-            stackTrace: any(named: 'stackTrace'),
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: captureAny(named: 'tags'),
-            data: any(named: 'data'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
+            captureAny(
+              that: isEntry(
+                message: 'test message',
+              ),
+            ),
           ),
         )..called(1);
 
         final capturedTags =
-            verification.captured.first as Map<String, dynamic>;
+            (verification.captured.first as EnLoggerEntry).tags;
 
         expect(capturedTags, isA<Map<String, dynamic>>());
         expect(capturedTags['userId'], equals('user_123_override'));
@@ -166,23 +154,16 @@ void main() {
 
         final verification = verify(
           () => mockHandler.write(
-            'test message',
-            prefix: any(named: 'prefix'),
-            severity: any(named: 'severity'),
-            stackTrace: any(named: 'stackTrace'),
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: captureAny(named: 'tags'),
-            data: any(named: 'data'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
+            captureAny(
+              that: isEntry(
+                message: 'test message',
+              ),
+            ),
           ),
         )..called(1);
 
         final capturedTags =
-            verification.captured.first as Map<String, dynamic>;
+            (verification.captured.first as EnLoggerEntry).tags;
 
         expect(capturedTags, isA<Map<String, dynamic>>());
         expect(capturedTags['userId'], equals('User(id: user_123)'));
@@ -232,23 +213,17 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         final verification = verify(
           () => mockHandler.write(
-            'test message',
-            prefix: 'child',
-            severity: any(named: 'severity'),
-            stackTrace: any(named: 'stackTrace'),
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: captureAny(named: 'tags'),
-            data: any(named: 'data'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
+            captureAny(
+              that: isEntry(
+                message: 'test message',
+                prefix: 'child',
+              ),
+            ),
           ),
         )..called(1);
 
         final capturedTags =
-            verification.captured.first as Map<String, dynamic>;
+            (verification.captured.first as EnLoggerEntry).tags;
         expect(capturedTags, isA<Map<String, dynamic>>());
         expect(capturedTags.length, equals(3));
         expect(capturedTags['userId'], equals('user_123'));

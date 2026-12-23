@@ -19,7 +19,8 @@ typedef EnLoggerLazyDataProvider = EnLoggerLazyProvider<List<EnLoggerData>>;
 /// Callback invoked when an error occurs while processing a log.
 ///
 /// [handler] is the [EnLoggerHandler] that failed,
-/// `null` if the error occurred while resolving a lazy message or data.
+/// `null` if the error occurred while resolving a lazy message or data, or
+/// while converting a tag to a string: in these cases the log is not written.
 typedef EnLoggerErrorCallback = void Function(
   Object error,
   StackTrace stackTrace,
@@ -108,6 +109,8 @@ class EnLogger {
   /// provider throws. Errors never interrupt the logger: a failing handler
   /// doesn't prevent the other handlers, nor the following logs, from being
   /// written. If not provided, errors are ignored.
+  /// The handler it receives is `null` if the error comes from a lazy provider
+  /// or from converting a tag to a string: that log is not written.
   /// Shared with the instances created with [getConfiguredInstance].
   ///
   /// {@macro en_logger}
@@ -1081,50 +1084,48 @@ class EnLogger {
     _EnLogDataDto richData, {
     required Iterable<EnLoggerHandler> handlersToWrite,
   }) async {
-    final String message;
-    final List<EnLoggerData>? resolvedData;
+    final EnLoggerEntry entry;
     try {
-      final resolvedMessage = richData.lazyMessage != null
+      final message = richData.lazyMessage != null
           ? (await richData.lazyMessage!())
           : richData.message;
 
-      resolvedData = richData.dataProvider != null
+      final data = richData.dataProvider != null
           ? await richData.dataProvider!()
           : richData.data;
 
-      message = resolvedMessage.toString();
+      // shared by all the handlers: none of them can change it
+      entry = EnLoggerEntry(
+        message: message.toString(),
+        severity: richData.severity,
+        timestamp: richData.timestamp,
+        eventId: richData.eventId,
+        tags: _sanitizeTags(richData.tags ?? {}),
+        sequenceNumber: richData.sequenceNumber,
+        prefix: richData.prefix ?? _prefix,
+        error: richData.error,
+        stackTrace: richData.stackTrace,
+        data: data == null ? null : List<EnLoggerData>.unmodifiable(data),
+        isolateName: richData.isolateName,
+        callerInfo: richData.callerInfo,
+      );
     } catch (error, stackTrace) {
       _reportError(error, stackTrace, null);
       return;
     }
 
-    final tasks = <Future<void>>[];
+    await Future.wait(
+      handlersToWrite.map((handler) => _writeEntry(handler, entry)),
+    );
+  }
 
-    for (final handler in handlersToWrite) {
-      FutureOr<void> futureOrWrite() async => handler.write(
-            message,
-            error: richData.error,
-            severity: richData.severity,
-            prefix: richData.prefix ?? _prefix,
-            data: resolvedData,
-            stackTrace: richData.stackTrace,
-            eventId: richData.eventId,
-            timestamp: richData.timestamp,
-            tags: _sanitizeTags(richData.tags ?? {}),
-            sequenceNumber: richData.sequenceNumber,
-            callerInfo: richData.callerInfo,
-            isolateName: richData.isolateName,
-          );
-      tasks.add(
-        Future.sync(futureOrWrite).catchError(
-          (Object error, StackTrace stackTrace) =>
-              _reportError(error, stackTrace, handler),
-        ),
-      );
+  /// Never completes with an error.
+  Future<void> _writeEntry(EnLoggerHandler handler, EnLoggerEntry entry) async {
+    try {
+      await handler.write(entry);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace, handler);
     }
-
-    await Future.wait(tasks);
-    return;
   }
 
   void _reportError(

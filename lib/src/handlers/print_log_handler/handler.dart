@@ -140,35 +140,23 @@ class PrintLogHandler extends EnLoggerHandler {
   }
 
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
-    var content = message;
-    if (error != null) {
-      content = '$content\nError: $error';
+  void write(EnLoggerEntry entry) {
+    var content = entry.message;
+    if (entry.error != null) {
+      content = '$content\nError: ${entry.error}';
     }
-    if (stackTrace != null) {
-      content = '$content\n$stackTrace';
+    if (entry.stackTrace != null) {
+      content = '$content\n${entry.stackTrace}';
     }
 
+    final prefix = entry.prefix;
     final formattedPrefix = (prefixFormat != null && prefix != null)
         ? prefixFormat!.format(prefix)
         : null;
 
     final prettyMessage = formatConsoleMessage(
       message: content,
-      colorSchema: _configuration.getColor(severity).schema,
+      colorSchema: _configuration.getColor(entry.severity).schema,
       useColors: _useColors,
       formattedPrefix: formattedPrefix,
     );

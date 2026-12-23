@@ -9,26 +9,15 @@ class _NoOpEnHandler extends EnLoggerHandler {
   int writeCalledCount = 0;
 
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
+  void write(EnLoggerEntry entry) {
     writeCalledCount++;
     return;
   }
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(fallbackEntry));
+
   group(
     'EnLogger',
     () {
@@ -68,18 +57,12 @@ void main() {
 
           verify(
             () => mockHandler.write(
-              'hy',
-              prefix: any(named: 'prefix'),
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              data: any(named: 'data'),
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'hy',
+                  severity: Severity.debug,
+                ),
+              ),
             ),
           ).called(1);
 
@@ -91,18 +74,12 @@ void main() {
 
           verifyNever(
             () => mockHandler.write(
-              'error',
-              prefix: any(named: 'prefix'),
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.critical,
-              data: any(named: 'data'),
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'error',
+                  severity: Severity.critical,
+                ),
+              ),
             ),
           );
 
@@ -115,18 +92,11 @@ void main() {
 
           verifyNever(
             () => mockHandler.write(
-              'hy',
-              prefix: any(named: 'prefix'),
-              stackTrace: any(named: 'stackTrace'),
-              severity: any(named: 'severity'),
-              data: any(named: 'data'),
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'hy',
+                ),
+              ),
             ),
           );
 
@@ -138,18 +108,12 @@ void main() {
 
           verify(
             () => mockHandler.write(
-              'jo',
-              prefix: any(named: 'prefix'),
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              data: any(named: 'data'),
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'jo',
+                  severity: Severity.debug,
+                ),
+              ),
             ),
           ).called(1);
 
@@ -160,18 +124,12 @@ void main() {
             ..debug('no write');
           verifyNever(
             () => mockHandler.write(
-              'no write',
-              prefix: any(named: 'prefix'),
-              stackTrace: any(named: 'stackTrace'),
-              severity: Severity.debug,
-              data: any(named: 'data'),
-              timestamp: any(named: 'timestamp'),
-              eventId: any(named: 'eventId'),
-              sequenceNumber: any(named: 'sequenceNumber'),
-              tags: any(named: 'tags'),
-              error: any(named: 'error'),
-              callerInfo: any(named: 'callerInfo'),
-              isolateName: any(named: 'isolateName'),
+              any(
+                that: isEntry(
+                  message: 'no write',
+                  severity: Severity.debug,
+                ),
+              ),
             ),
           );
         },

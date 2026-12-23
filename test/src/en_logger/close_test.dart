@@ -19,24 +19,27 @@ class _PlainHandler extends EnLoggerHandler {
   final List<String> events = [];
 
   @override
-  FutureOr<void> write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) async {
+  FutureOr<void> write(EnLoggerEntry entry) async {
     if (writeGate != null) {
       await writeGate;
     }
-    events.add('write $message');
+    events.add('write ${entry.message}');
+  }
+}
+
+/// Declares an asynchronous `write` that returns `void`.
+class _VoidAsyncHandler extends EnLoggerHandler {
+  _VoidAsyncHandler(this.writeGate);
+
+  final Future<void> writeGate;
+
+  final List<String> messages = [];
+
+  @override
+  // ignore: avoid_void_async, needed by the test
+  void write(EnLoggerEntry entry) async {
+    await writeGate;
+    messages.add(entry.message);
   }
 }
 
@@ -81,6 +84,8 @@ class _ReportedError {
 Future<void> _pump() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  setUpAll(() => registerFallbackValue(fallbackEntry));
+
   group('EnLogger onClose', () {
     test('runs after a slow lazy message is written', () async {
       final gate = Completer<String>();
@@ -112,6 +117,22 @@ void main() {
       await closing;
 
       expect(handler.events, ['write one', 'close']);
+    });
+
+    test('close waits for a write declared void and async', () async {
+      final gate = Completer<void>();
+      final handler = _VoidAsyncHandler(gate.future);
+      final logger = EnLogger(handlers: [handler])..info('one');
+
+      var closed = false;
+      final closing = logger.close().then((_) => closed = true);
+      await _pump();
+      expect(closed, isFalse);
+
+      gate.complete();
+      await closing;
+
+      expect(handler.messages, ['one']);
     });
 
     test('close waits for an asynchronous hook', () async {
@@ -439,20 +460,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
 
         verifyNever(
-          () => mockHandler.write(
-            any(),
-            severity: any(named: 'severity'),
-            prefix: any(named: 'prefix'),
-            stackTrace: any(named: 'stackTrace'),
-            data: any(named: 'data'),
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: any(named: 'tags'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
-          ),
+          () => mockHandler.write(any()),
         );
       });
 
@@ -493,18 +501,12 @@ void main() {
 
         verify(
           () => mockHandler.write(
-            'delayed log',
-            severity: Severity.debug,
-            prefix: any(named: 'prefix'),
-            stackTrace: any(named: 'stackTrace'),
-            data: any(named: 'data'),
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: any(named: 'tags'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
+            any(
+              that: isEntry(
+                message: 'delayed log',
+                severity: Severity.debug,
+              ),
+            ),
           ),
         ).called(1);
       });
@@ -531,20 +533,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
 
         verifyNever(
-          () => mockHandler.write(
-            any(),
-            severity: any(named: 'severity'),
-            prefix: any(named: 'prefix'),
-            stackTrace: any(named: 'stackTrace'),
-            data: any(named: 'data'),
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: any(named: 'tags'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
-          ),
+          () => mockHandler.write(any()),
         );
 
         expect(childLogger.closed, isTrue);
@@ -572,20 +561,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
 
         verifyNever(
-          () => mockHandler.write(
-            any(),
-            severity: any(named: 'severity'),
-            prefix: any(named: 'prefix'),
-            stackTrace: any(named: 'stackTrace'),
-            data: any(named: 'data'),
-            timestamp: any(named: 'timestamp'),
-            eventId: any(named: 'eventId'),
-            sequenceNumber: any(named: 'sequenceNumber'),
-            tags: any(named: 'tags'),
-            error: any(named: 'error'),
-            callerInfo: any(named: 'callerInfo'),
-            isolateName: any(named: 'isolateName'),
-          ),
+          () => mockHandler.write(any()),
         );
       });
 

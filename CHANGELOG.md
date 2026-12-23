@@ -1,3 +1,13 @@
+## [3.0.0] - 2026-12-23
+
+### Changed
+
+- **BREAKING:** `EnLoggerHandler.write` now receives a single `EnLoggerEntry` and returns `FutureOr<void>`.
+- **BREAKING:** The entry is shared by all the handlers: its `tags` and `data` are read-only.
+- **BREAKING:** `EnLoggerEntry` and `EnLoggerData` are now `final` classes.
+- **BREAKING:** The minimum SDK is now Dart 3.0.
+- A tag whose `toString()` throws is now reported to `onError` only once, with a `null` `handler`.
+
 ## [2.2.0] - 2026-12-23
 
 ### Added

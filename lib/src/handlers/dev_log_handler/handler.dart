@@ -150,27 +150,15 @@ class DevLogHandler extends EnLoggerHandler {
   }
 
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
+  void write(EnLoggerEntry entry) {
+    final prefix = entry.prefix;
     final formattedPrefix = (prefixFormat != null && prefix != null)
         ? prefixFormat!.format(prefix)
         : null;
 
     final prettyMessage = formatConsoleMessage(
-      message: message,
-      colorSchema: _configuration.getColor(severity).schema,
+      message: entry.message,
+      colorSchema: _configuration.getColor(entry.severity).schema,
       useColors: _useColors,
       formattedPrefix: formattedPrefix,
     );
@@ -187,11 +175,11 @@ class DevLogHandler extends EnLoggerHandler {
 
     _logCallback(
       prettyMessage,
-      time: timestamp,
-      sequenceNumber: sequenceNumber,
-      level: severity.level,
-      stackTrace: stackTrace,
-      error: error,
+      time: entry.timestamp,
+      sequenceNumber: entry.sequenceNumber,
+      level: entry.severity.level,
+      stackTrace: entry.stackTrace,
+      error: entry.error,
     );
   }
 }

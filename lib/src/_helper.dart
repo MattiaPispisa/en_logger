@@ -1,5 +1,6 @@
 part of 'en_logger.dart';
 
+/// Returns an unmodifiable map, whose lists are unmodifiable too.
 Map<String, Object?> _sanitizeTags(Map<String, Object?> rawData) {
   final cleanMap = <String, Object?>{};
 
@@ -9,14 +10,15 @@ Map<String, Object?> _sanitizeTags(Map<String, Object?> rawData) {
     if (_isValidTagValue(value)) {
       cleanMap[entry.key] = value;
     } else if (value is Iterable) {
-      cleanMap[entry.key] =
-          value.map((e) => _isValidTagValue(e) ? e : e.toString()).toList();
+      cleanMap[entry.key] = List<Object?>.unmodifiable(
+        value.map<Object?>((e) => _isValidTagValue(e) ? e : e.toString()),
+      );
     } else {
       cleanMap[entry.key] = value.toString();
     }
   }
 
-  return cleanMap;
+  return Map<String, Object?>.unmodifiable(cleanMap);
 }
 
 bool _isValidTagValue(Object? value) {

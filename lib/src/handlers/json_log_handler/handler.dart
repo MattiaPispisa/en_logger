@@ -55,35 +55,7 @@ class JsonLogHandler extends EnLoggerHandler {
   final PrintLogCallback _printCallback;
 
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
-    final entry = EnLoggerEntry(
-      message: message,
-      severity: severity,
-      timestamp: timestamp,
-      eventId: eventId,
-      tags: tags,
-      sequenceNumber: sequenceNumber,
-      prefix: prefix,
-      error: error,
-      stackTrace: stackTrace,
-      data: data,
-      isolateName: isolateName,
-      callerInfo: callerInfo,
-    );
-
+  void write(EnLoggerEntry entry) {
     _printCallback(jsonEncode(entry.toJson()));
   }
 }

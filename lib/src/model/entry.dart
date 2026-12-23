@@ -44,16 +44,13 @@ final class EnLoggerEntry {
     this.callerInfo,
   });
 
-  /// The content to show (already resolved; lazy evaluation is done at logger
-  /// level when [EnLoggerHandler.can] is true for at least one handler).
+  /// The content of the log message.
   final String message;
 
   /// The severity level of the log message.
   final Severity severity;
 
-  /// The exact [DateTime] when the log event was generated.
-  /// Captured immediately upon method call,
-  /// **before any async queueing or processing**.
+  /// When the log event was generated.
   final DateTime timestamp;
 
   /// A unique identifier (UUID v4) for this specific log event.
@@ -85,9 +82,8 @@ final class EnLoggerEntry {
   /// `null` on platforms without isolates (e.g. Web).
   final String? isolateName;
 
-  /// The exact location in the source code where the log was emitted.
-  /// `null` unless `includeCallerInfo` is enabled on the logger.
-  /// Not available on Web (always `null`).
+  /// The location in the source code where the log was emitted.
+  /// `null` if not available.
   final String? callerInfo;
 
   /// Converts the entry to a map that `jsonEncode` accepts.

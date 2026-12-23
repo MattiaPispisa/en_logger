@@ -270,22 +270,7 @@ logger.error('API call failed', prefix: 'API', tags: {'user': 'guest'});
 {"timestamp":"2026-12-23T10:15:30.123456Z","severity":"error","message":"API call failed","prefix":"API","tags":{"user":"guest"},"eventId":"3f2b8c1e-9a4d-4e7b-a1c2-5d6e7f8a9b0c","sequenceNumber":0,"isolateName":"main"}
 ```
 
-The keys, in this order:
-
-| Key | Content | Left out when |
-| --- | --- | --- |
-| `timestamp` | UTC time in ISO 8601 format | never |
-| `severity` | the severity name, e.g. `error` | never |
-| `message` | the message | never |
-| `prefix` | the prefix, not formatted (`prefixFormat` is ignored) | `null` |
-| `error` | the error as a string | `null` |
-| `stackTrace` | the stack trace as a string | `null` |
-| `tags` | an object | empty |
-| `data` | a list of `{name, description, content}` | `null` or empty |
-| `eventId` | unique identifier of the event | never |
-| `sequenceNumber` | creation order of the log | never |
-| `isolateName` | name of the isolate | `null` |
-| `callerInfo` | where the log was emitted | `null` |
+Fields without a value are left out, and the prefix is written as it is, without `prefixFormat`. All the keys are described in the documentation of [`EnLoggerEntry.toJson`](./lib/src/model/entry.dart).
 
 Use `JsonLogHandler.custom` to redirect the output:
 

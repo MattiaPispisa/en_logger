@@ -144,24 +144,10 @@ class SentryHandler extends EnLoggerHandler {
   }
 }
 
+/// Prints every value of the entry as indented JSON.
 class VerbosePrintHandler extends EnLoggerHandler {
   @override
   void write(EnLoggerEntry entry) {
-    final prefix = entry.prefix;
-    var content = entry.message;
-    if (prefix != null && prefixFormat != null) {
-      content = '${prefixFormat!.format(prefix)} $content';
-    }
-    final encoded = const JsonEncoder.withIndent('  ').convert({
-      'content': content,
-      'severity': entry.severity.level,
-      'eventId': entry.eventId,
-      'sequenceNumber': entry.sequenceNumber,
-      'timestamp': entry.timestamp.toIso8601String(),
-      'tags': entry.tags,
-      'callerInfo': entry.callerInfo ?? '-',
-      'isolateName': entry.isolateName,
-    });
-    return print(encoded);
+    print(const JsonEncoder.withIndent('  ').convert(entry.toJson()));
   }
 }

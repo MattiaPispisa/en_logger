@@ -1,8 +1,9 @@
-import 'dart:async';
-
 import 'package:en_logger/en_logger.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:test/expect.dart';
 import 'package:test/scaffolding.dart';
+
+import 'helpers.dart';
 
 class _RecordingHandler extends EnLoggerHandler {
   final List<String> messages = [];
@@ -230,4 +231,34 @@ void main() {
       expect(reported.single.handler, same(failing));
     });
   });
+
+  group(
+    'EnLogger',
+    () {
+      test('should ignore errors', () async {
+        registerFallbackValue(Severity.debug);
+
+        final mockHandler = MockHandler();
+        when(
+          () => mockHandler.can(
+            severity: any(named: 'severity'),
+            prefix: any(named: 'prefix'),
+          ),
+        ).thenReturn(true);
+
+        final logger = EnLogger()..addHandler(mockHandler);
+
+        Future<void> callback() async {
+          logger.lazyDebug(() async {
+            await Future<void>.delayed(Duration.zero);
+            throw Exception('error');
+          });
+          await Future<void>.delayed(Duration.zero);
+          return Future<void>.value();
+        }
+
+        await expectLater(callback(), completion(isA<void>()));
+      });
+    },
+  );
 }

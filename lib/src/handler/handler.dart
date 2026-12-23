@@ -107,10 +107,13 @@ abstract class EnLoggerHandler {
   /// Not available on Web (always `null`).
   ///
   /// ## Closing
-  /// This method must not await [EnLogger.close] on the logger that is
-  /// writing, nor on any logger related to it through
-  /// [EnLogger.getConfiguredInstance]: `close` waits for the pending writes,
-  /// so it could wait for itself. Calling it without awaiting is safe.
+  /// {@template en_logger_close_warning}
+  /// [EnLoggerHandler.write], [EnLoggerHandler.onClose] and lazy providers
+  /// must not await [EnLogger.close] on their logger, nor on any logger
+  /// related to it through [EnLogger.getConfiguredInstance]: `close` waits
+  /// for them, so it could wait for itself.
+  /// Calling it without awaiting is safe.
+  /// {@endtemplate}
   ///
   /// {@macro en_logger_handler_example}
   void write(
@@ -156,9 +159,7 @@ abstract class EnLoggerHandler {
   /// together with this handler. The other handlers are still closed and
   /// [EnLogger.close] completes normally.
   ///
-  /// The hook must not await [EnLogger.close] on the logger that is closing,
-  /// nor on any logger related to it through [EnLogger.getConfiguredInstance]:
-  /// it could wait for itself. Calling it without awaiting is safe.
+  /// {@macro en_logger_close_warning}
   ///
   /// ## Example
   /// ```dart

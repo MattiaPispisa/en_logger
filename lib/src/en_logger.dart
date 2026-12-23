@@ -919,10 +919,7 @@ class EnLogger {
   ///
   /// Calling [close] again returns the same future as the first call.
   ///
-  /// [EnLoggerHandler.write], [EnLoggerHandler.onClose] and lazy providers
-  /// must not await [close] on this logger, nor on any logger related to it
-  /// through [getConfiguredInstance]: it could wait for itself.
-  /// Calling it without awaiting is safe.
+  /// {@macro en_logger_close_warning}
   ///
   /// Use [closed] to check if the logger has been requested to close.
   ///

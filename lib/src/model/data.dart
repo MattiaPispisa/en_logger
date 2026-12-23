@@ -20,7 +20,7 @@
 /// );
 /// ```
 /// {@endtemplate}
-class EnLoggerData {
+final class EnLoggerData {
   /// # Constructor
   /// ## Description
   /// Creates a new [EnLoggerData] instance.

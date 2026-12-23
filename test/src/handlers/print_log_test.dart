@@ -38,12 +38,14 @@ void main() {
         'should write message correctly',
         () {
           handler.write(
-            'error',
-            severity: Severity.error,
-            timestamp: DateTime(2025),
-            eventId: 'id',
-            tags: {},
-            sequenceNumber: 0,
+            EnLoggerEntry(
+              message: 'error',
+              severity: Severity.error,
+              timestamp: DateTime(2025),
+              eventId: 'id',
+              tags: {},
+              sequenceNumber: 0,
+            ),
           );
 
           expect(message, '${const DevLogColor.red().schema}error\x1B[0m');
@@ -54,13 +56,15 @@ void main() {
         'should write message with prefix correctly',
         () {
           handler.write(
-            'error',
-            severity: Severity.error,
-            prefix: 'Prefix',
-            timestamp: DateTime(2025),
-            eventId: 'id',
-            tags: {},
-            sequenceNumber: 0,
+            EnLoggerEntry(
+              message: 'error',
+              severity: Severity.error,
+              prefix: 'Prefix',
+              timestamp: DateTime(2025),
+              eventId: 'id',
+              tags: {},
+              sequenceNumber: 0,
+            ),
           );
 
           expect(
@@ -79,13 +83,15 @@ void main() {
             },
             useColors: true,
           )..write(
-              'error',
-              severity: Severity.error,
-              prefix: 'Prefix',
-              timestamp: DateTime(2025),
-              eventId: 'id',
-              tags: {},
-              sequenceNumber: 0,
+              EnLoggerEntry(
+                message: 'error',
+                severity: Severity.error,
+                prefix: 'Prefix',
+                timestamp: DateTime(2025),
+                eventId: 'id',
+                tags: {},
+                sequenceNumber: 0,
+              ),
             );
 
           expect(
@@ -102,12 +108,14 @@ void main() {
             Severity.debug: const DevLogColor.custom(schema: '\x1B[38m'),
           })
           ..write(
-            'informational',
-            severity: Severity.informational,
-            timestamp: DateTime(2025),
-            eventId: 'id',
-            tags: {},
-            sequenceNumber: 0,
+            EnLoggerEntry(
+              message: 'informational',
+              severity: Severity.informational,
+              timestamp: DateTime(2025),
+              eventId: 'id',
+              tags: {},
+              sequenceNumber: 0,
+            ),
           );
 
         expect(
@@ -116,12 +124,14 @@ void main() {
         );
 
         handler.write(
-          'debug',
-          severity: Severity.debug,
-          timestamp: DateTime(2025),
-          eventId: 'id',
-          tags: {},
-          sequenceNumber: 0,
+          EnLoggerEntry(
+            message: 'debug',
+            severity: Severity.debug,
+            timestamp: DateTime(2025),
+            eventId: 'id',
+            tags: {},
+            sequenceNumber: 0,
+          ),
         );
         expect(
           message,
@@ -131,12 +141,14 @@ void main() {
 
       test('should color every line of a multi-line message', () {
         handler.write(
-          'line1\nline2',
-          severity: Severity.error,
-          timestamp: DateTime(2025),
-          eventId: 'id',
-          tags: {},
-          sequenceNumber: 0,
+          EnLoggerEntry(
+            message: 'line1\nline2',
+            severity: Severity.error,
+            timestamp: DateTime(2025),
+            eventId: 'id',
+            tags: {},
+            sequenceNumber: 0,
+          ),
         );
 
         expect(
@@ -154,13 +166,15 @@ void main() {
           prefixFormat: const PrefixFormat(endFormat: ']', startFormat: '['),
           useColors: false,
         )..write(
-            'line1\nline2',
-            severity: Severity.error,
-            prefix: 'Prefix',
-            timestamp: DateTime(2025),
-            eventId: 'id',
-            tags: {},
-            sequenceNumber: 0,
+            EnLoggerEntry(
+              message: 'line1\nline2',
+              severity: Severity.error,
+              prefix: 'Prefix',
+              timestamp: DateTime(2025),
+              eventId: 'id',
+              tags: {},
+              sequenceNumber: 0,
+            ),
           );
 
         expect(message, '[PREFIX] line1\nline2');
@@ -168,13 +182,15 @@ void main() {
 
       test('should append error to the message', () {
         handler.write(
-          'oops',
-          severity: Severity.error,
-          error: 'boom',
-          timestamp: DateTime(2025),
-          eventId: 'id',
-          tags: {},
-          sequenceNumber: 0,
+          EnLoggerEntry(
+            message: 'oops',
+            severity: Severity.error,
+            error: 'boom',
+            timestamp: DateTime(2025),
+            eventId: 'id',
+            tags: {},
+            sequenceNumber: 0,
+          ),
         );
 
         expect(
@@ -188,13 +204,15 @@ void main() {
         final stackTrace = StackTrace.fromString('#0 main');
 
         handler.write(
-          'oops',
-          severity: Severity.error,
-          stackTrace: stackTrace,
-          timestamp: DateTime(2025),
-          eventId: 'id',
-          tags: {},
-          sequenceNumber: 0,
+          EnLoggerEntry(
+            message: 'oops',
+            severity: Severity.error,
+            stackTrace: stackTrace,
+            timestamp: DateTime(2025),
+            eventId: 'id',
+            tags: {},
+            sequenceNumber: 0,
+          ),
         );
 
         expect(
@@ -213,12 +231,14 @@ void main() {
           writeIfNotContains: ['hide', 'remove'],
           useColors: true,
         )..write(
-            'must be present some text',
-            severity: Severity.debug,
-            timestamp: DateTime(2025),
-            eventId: 'id',
-            tags: {},
-            sequenceNumber: 0,
+            EnLoggerEntry(
+              message: 'must be present some text',
+              severity: Severity.debug,
+              timestamp: DateTime(2025),
+              eventId: 'id',
+              tags: {},
+              sequenceNumber: 0,
+            ),
           );
 
         expect(
@@ -227,12 +247,14 @@ void main() {
         );
 
         handler.write(
-          'must be present the remove word',
-          severity: Severity.debug,
-          timestamp: DateTime(2025),
-          eventId: 'id',
-          tags: {},
-          sequenceNumber: 0,
+          EnLoggerEntry(
+            message: 'must be present the remove word',
+            severity: Severity.debug,
+            timestamp: DateTime(2025),
+            eventId: 'id',
+            tags: {},
+            sequenceNumber: 0,
+          ),
         );
         expect(
           message.contains('must be present the remove word'),
@@ -240,12 +262,14 @@ void main() {
         );
 
         handler.write(
-          'must be present the hide word',
-          severity: Severity.debug,
-          timestamp: DateTime(2025),
-          eventId: 'id',
-          tags: {},
-          sequenceNumber: 0,
+          EnLoggerEntry(
+            message: 'must be present the hide word',
+            severity: Severity.debug,
+            timestamp: DateTime(2025),
+            eventId: 'id',
+            tags: {},
+            sequenceNumber: 0,
+          ),
         );
         expect(
           message.contains('must be present the hide word'),
@@ -253,12 +277,14 @@ void main() {
         );
 
         handler.write(
-          'can be present this text',
-          severity: Severity.debug,
-          timestamp: DateTime(2025),
-          eventId: 'id',
-          tags: {},
-          sequenceNumber: 0,
+          EnLoggerEntry(
+            message: 'can be present this text',
+            severity: Severity.debug,
+            timestamp: DateTime(2025),
+            eventId: 'id',
+            tags: {},
+            sequenceNumber: 0,
+          ),
         );
         expect(
           message.contains('can be present this text'),
@@ -266,12 +292,14 @@ void main() {
         );
 
         handler.write(
-          'some words',
-          severity: Severity.debug,
-          timestamp: DateTime(2025),
-          eventId: 'id',
-          tags: {},
-          sequenceNumber: 0,
+          EnLoggerEntry(
+            message: 'some words',
+            severity: Severity.debug,
+            timestamp: DateTime(2025),
+            eventId: 'id',
+            tags: {},
+            sequenceNumber: 0,
+          ),
         );
         expect(
           message.contains('some words'),

@@ -1,39 +1,50 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:en_logger/en_logger.dart';
 import 'package:en_logger/src/ansi/ansi_support.dart';
 import 'package:en_logger/src/ansi/message_formatter.dart';
 
-/// PrintLogHandler print callback signature.
-typedef PrintLogCallback = void Function(Object? object);
+export 'color.dart';
+export 'configuration.dart';
 
-/// {@template print_log_handler}
-/// # PrintLogHandler
+/// DevLogHandler log callback
+typedef DeveloperLogCallback = void Function(
+  String message, {
+  DateTime? time,
+  int? sequenceNumber,
+  int level,
+  String name,
+  Zone? zone,
+  Object? error,
+  StackTrace? stackTrace,
+});
+
+/// {@template dev_log_handler}
+/// # DevLogHandler
 /// ## Description
 /// Concrete implementation of [EnLoggerHandler].
 ///
-/// Writes messages to the console using [print].
+/// Writes messages to the developer console using [developer.log].
 ///
-/// Useful in contexts where `dart:developer`'s `log` is not ideal, such as
-/// CLI tools, scripts, and tests.
-///
-/// Supports color configuration per severity level and message filtering,
-/// same as [DevLogHandler].
+/// Supports color configuration per severity level and message filtering.
 ///
 /// ## Example:
 /// ```dart
-/// final printLog = PrintLogHandler()
+/// final devLog = DevLogHandler()
 ///   ..configure({
 ///     Severity.notice: const DevLogColor.green(),
 ///   });
 ///
-/// final logger = EnLogger()..addHandler(printLog);
+/// final logger = EnLogger()..addHandler(devLog);
 /// logger.debug('a debug message');
 /// ```
 /// {@endtemplate}
-class PrintLogHandler extends EnLoggerHandler {
-  /// {@template print_log_handler_constructor}
+class DevLogHandler extends EnLoggerHandler {
+  /// {@template dev_log_handler_constructor}
   /// # Constructor
   /// ## Description
-  /// Creates a new [PrintLogHandler] instance.
+  /// Creates a new [DevLogHandler] instance.
   ///
   /// ## Parameters
   /// [prefixFormat] - Format for displaying message prefixes.
@@ -50,51 +61,50 @@ class PrintLogHandler extends EnLoggerHandler {
   /// which auto-detects support for the current environment.
   /// {@endtemplate}
   ///
-  /// {@macro print_log_handler}
-  factory PrintLogHandler({
+  /// {@macro dev_log_handler}
+  factory DevLogHandler({
     PrefixFormat? prefixFormat,
     List<String>? writeIfContains,
     List<String>? writeIfNotContains,
     bool? useColors,
   }) {
-    return PrintLogHandler._(
+    return DevLogHandler._(
       prefixFormat: prefixFormat,
       writeIfContains: writeIfContains,
       writeIfNotContains: writeIfNotContains,
       useColors: useColors,
-      // ignore: avoid_print
-      printCallback: print,
+      logCallback: developer.log,
     );
   }
 
-  /// Creates a [PrintLogHandler] with a custom [printCallback].
+  /// Creates a [DevLogHandler] with a custom [logCallback].
   ///
-  /// Use this factory when you need to customize how log messages are
-  /// written, for example, to capture logs for testing or redirect them
-  /// to a different output.
-  factory PrintLogHandler.custom({
-    required PrintLogCallback printCallback,
+  /// Use this factory when you need to customize how log messages are written,
+  /// for example, to capture logs for testing or redirect them to a different
+  /// output.
+  factory DevLogHandler.custom({
+    required DeveloperLogCallback logCallback,
     PrefixFormat? prefixFormat,
     List<String>? writeIfContains,
     List<String>? writeIfNotContains,
     bool? useColors,
   }) {
-    return PrintLogHandler._(
+    return DevLogHandler._(
       prefixFormat: prefixFormat,
       writeIfContains: writeIfContains,
       writeIfNotContains: writeIfNotContains,
       useColors: useColors,
-      printCallback: printCallback,
+      logCallback: logCallback,
     );
   }
 
-  PrintLogHandler._({
-    required PrintLogCallback printCallback,
+  DevLogHandler._({
+    required DeveloperLogCallback logCallback,
     this.writeIfContains,
     this.writeIfNotContains,
     PrefixFormat? prefixFormat,
     bool? useColors,
-  })  : _printCallback = printCallback,
+  })  : _logCallback = logCallback,
         _useColors = useColors ?? supportsAnsiColors,
         super(
           prefixFormat: prefixFormat ?? const PrefixFormat.snakeSquare(),
@@ -102,7 +112,7 @@ class PrintLogHandler extends EnLoggerHandler {
 
   final DevLogColorConfiguration _configuration = DevLogColorConfiguration();
 
-  final PrintLogCallback _printCallback;
+  final DeveloperLogCallback _logCallback;
 
   /// Whether ANSI color codes are emitted.
   final bool _useColors;
@@ -120,7 +130,7 @@ class PrintLogHandler extends EnLoggerHandler {
   /// [writeIfContains] (AND logic).
   final List<String>? writeIfNotContains;
 
-  /// Configures print log colors for severity levels.
+  /// Configures dev log colors for severity levels.
   ///
   /// Updates the color configuration for the specified severity levels.
   /// Severity levels not in [configuration] will keep their default colors.
@@ -129,8 +139,8 @@ class PrintLogHandler extends EnLoggerHandler {
   ///
   /// Example:
   /// ```dart
-  /// final printLog = PrintLogHandler();
-  /// printLog.configure({
+  /// final devLog = DevLogHandler();
+  /// devLog.configure({
   ///   Severity.informational: const DevLogColor.magenta(),
   ///   Severity.debug: const DevLogColor.custom(schema: '\x1B[38m'),
   /// });
@@ -140,35 +150,15 @@ class PrintLogHandler extends EnLoggerHandler {
   }
 
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
-    var content = message;
-    if (error != null) {
-      content = '$content\nError: $error';
-    }
-    if (stackTrace != null) {
-      content = '$content\n$stackTrace';
-    }
-
+  void write(EnLoggerEntry entry) {
+    final prefix = entry.prefix;
     final formattedPrefix = (prefixFormat != null && prefix != null)
         ? prefixFormat!.format(prefix)
         : null;
 
     final prettyMessage = formatConsoleMessage(
-      message: content,
-      colorSchema: _configuration.getColor(severity).schema,
+      message: entry.message,
+      colorSchema: _configuration.getColor(entry.severity).schema,
       useColors: _useColors,
       formattedPrefix: formattedPrefix,
     );
@@ -183,6 +173,13 @@ class PrintLogHandler extends EnLoggerHandler {
       return;
     }
 
-    _printCallback(prettyMessage);
+    _logCallback(
+      prettyMessage,
+      time: entry.timestamp,
+      sequenceNumber: entry.sequenceNumber,
+      level: entry.severity.level,
+      stackTrace: entry.stackTrace,
+      error: entry.error,
+    );
   }
 }

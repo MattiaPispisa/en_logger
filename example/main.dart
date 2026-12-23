@@ -109,21 +109,8 @@ class BatchPrintHandler extends EnLoggerHandler {
   final List<String> _batch = [];
 
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
-    _batch.add(message);
+  void write(EnLoggerEntry entry) {
+    _batch.add(entry.message);
   }
 
   @override
@@ -146,60 +133,21 @@ class SentryHandler extends EnLoggerHandler {
   }
 
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
+  void write(EnLoggerEntry entry) {
     // just a simple example
     // fine tune your implementation...
-    if (severity.atLeastError) {
-      Sentry.captureException(message, stackTrace: stackTrace);
+    if (entry.severity.atLeastError) {
+      Sentry.captureException(entry.message, stackTrace: entry.stackTrace);
       return;
     }
-    Sentry.captureMessage(message);
+    Sentry.captureMessage(entry.message);
   }
 }
 
+/// Prints every value of the entry as indented JSON.
 class VerbosePrintHandler extends EnLoggerHandler {
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
-    var content = message;
-    if (prefix != null && prefixFormat != null) {
-      content = '${prefixFormat!.format(prefix)} $content';
-    }
-    final encoded = const JsonEncoder.withIndent('  ').convert({
-      'content': content,
-      'severity': severity.level,
-      'eventId': eventId,
-      'sequenceNumber': sequenceNumber,
-      'timestamp': timestamp.toIso8601String(),
-      'tags': tags,
-      'callerInfo': callerInfo ?? '-',
-      'isolateName': isolateName,
-    });
-    return print(encoded);
+  void write(EnLoggerEntry entry) {
+    print(const JsonEncoder.withIndent('  ').convert(entry.toJson()));
   }
 }

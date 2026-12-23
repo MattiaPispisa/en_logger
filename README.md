@@ -172,7 +172,7 @@ final logger = EnLogger(includeCallerInfo: true);
 
 A failing handler never stops the logger: if a handler (or a lazy message/data provider) throws, the other handlers still write the log, and the following logs are written as usual.
 
-Use `onError` to be notified of these errors (`handler` is `null` when a lazy provider failed):
+Use `onError` to be notified of these errors (`handler` is `null` when a lazy provider failed, or when a tag can't be converted):
 
 ```dart
 final logger = EnLogger(
@@ -181,6 +181,8 @@ final logger = EnLogger(
   },
 );
 ```
+
+If the `toString()` of a tag throws, the error is reported to `onError` once, with a `null` `handler`. That log is not written by any handler. The following logs are written as usual.
 
 ### Closing the logger
 
@@ -282,7 +284,7 @@ final handler = JsonLogHandler.custom(printCallback: stderr.writeln);
 
 ### MemoryLogHandler
 
-Keeps the last `capacity` logs (default `1000`) in memory as `EnLoggerEntry` objects, which hold every value received by `write`. When the capacity is exceeded the oldest entry is dropped. A capacity below 1 throws a `RangeError`.
+Keeps the last `capacity` logs (default `1000`) in memory, as the `EnLoggerEntry` objects received by `write`. When the capacity is exceeded the oldest entry is dropped. A capacity below 1 throws a `RangeError`.
 
 Logs are written asynchronously: read `entries` after `await logger.close()` (or once the event loop has run). Closing the logger doesn't empty the handler, while `clear()` does.
 
@@ -310,29 +312,20 @@ final report = memory.entries
 
 1. Create a custom handler that extends `EnLoggerHandler`;
 
-2. Override `write` method with your custom write operation.
+2. Override `write` method with your custom write operation. It receives an `EnLoggerEntry` that holds every value of the log.
 
 ```dart
 class FileHandler extends EnLoggerHandler {
   @override
-  void write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) {
-    _logToFile(message);
+  void write(EnLoggerEntry entry) {
+    _logToFile(entry.message);
   }
 }
 ```
+
+`write` returns `FutureOr<void>`, so it can be `void` or `Future<void>`. The logger waits for the returned `Future` before writing the next log.
+
+The same entry is passed to all the handlers, so it is read-only: `tags`, the lists inside them and `data` can't be modified. Copy them if you need to change them.
 
 3. Override `can` method to filter logs to complete skip the log evaluation.
 ```dart
@@ -351,21 +344,8 @@ class BatchHandler extends EnLoggerHandler {
   final List<String> _batch = [];
 
   @override
-  Future<void> write(
-    String message, {
-    required Severity severity,
-    required DateTime timestamp,
-    required String eventId,
-    required Map<String, dynamic> tags,
-    required int sequenceNumber,
-    String? prefix,
-    Object? error,
-    StackTrace? stackTrace,
-    List<EnLoggerData>? data,
-    String? isolateName,
-    String? callerInfo,
-  }) async {
-    _batch.add(message);
+  Future<void> write(EnLoggerEntry entry) async {
+    _batch.add(entry.message);
     if (_batch.length >= 50) {
       await _flush();
     }

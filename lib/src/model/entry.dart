@@ -26,8 +26,6 @@ final class EnLoggerEntry {
   /// ## Description
   /// Creates a new [EnLoggerEntry] instance.
   ///
-  /// Each parameter is described on the field with the same name.
-  ///
   /// {@macro en_logger_entry}
   const EnLoggerEntry({
     required this.message,

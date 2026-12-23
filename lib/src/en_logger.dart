@@ -173,7 +173,11 @@ class EnLogger {
   /// Set of instances created ([getConfiguredInstance]) from this logger.
   final Set<EnLogger> _instances;
 
-  /// Set of pending tasks to write logs.
+  /// Pending writes started by this logger, whatever their handlers are.
+  ///
+  /// [close] waits for all of them, even when their handlers stay open because
+  /// another logger holds them. See [_EnLoggerSharedState.pendingWrites] for
+  /// the writes of a handler.
   final Set<Future<void>> _pendingTasks;
 
   /// Adds a new [handler] to process log messages.
@@ -1147,8 +1151,14 @@ class _EnLoggerSharedState {
   /// The loggers of the family that haven't released their handlers yet.
   final Set<EnLogger> openLoggers = {};
 
-  /// Pending write tasks of each handler, by identity.
-  /// Handlers without pending writes have no entry.
+  /// Pending writes to each handler, started by any logger of the family.
+  ///
+  /// A logger waits for them before calling [EnLoggerHandler.onClose]. Its own
+  /// [EnLogger._pendingTasks] are not enough: another logger may have started
+  /// a write to the handler and then removed it, while the write is pending.
+  ///
+  /// Handlers are compared by identity, since they can override `==`.
+  /// A handler without pending writes has no entry.
   final Map<EnLoggerHandler, Set<Future<void>>> pendingWrites = Map.identity();
 
   void addPendingWrite(Future<void> task, List<EnLoggerHandler> handlers) {

@@ -61,7 +61,7 @@ class DevLogHandler extends EnLoggerHandler {
   /// which auto-detects support for the current environment.
   /// {@endtemplate}
   ///
-  /// {@macro printer_handler}
+  /// {@macro dev_log_handler}
   factory DevLogHandler({
     PrefixFormat? prefixFormat,
     List<String>? writeIfContains,

@@ -83,6 +83,7 @@ class EnLoggerEntry {
 
   /// Converts the entry to a map that `jsonEncode` accepts.
   ///
+  /// {@template en_logger_entry_json_keys}
   /// The keys, in this order:
   ///
   /// - `timestamp`: UTC time in ISO 8601 format.
@@ -98,6 +99,7 @@ class EnLoggerEntry {
   /// - `sequenceNumber`
   /// - `isolateName`: left out when `null`.
   /// - `callerInfo`: left out when `null`.
+  /// {@endtemplate}
   ///
   /// Tag values that are not `null`, `String`, `bool`, a finite number or an
   /// iterable of these are converted with `toString()`.

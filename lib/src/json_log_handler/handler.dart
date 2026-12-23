@@ -10,22 +10,6 @@ import 'package:en_logger/en_logger.dart';
 /// Writes each log as one JSON object on one line, using [print] or a custom
 /// callback.
 ///
-/// The keys, in this order:
-///
-/// - `timestamp`: UTC time in ISO 8601 format.
-/// - `severity`: the [Severity] name, e.g. `error`.
-/// - `message`
-/// - `prefix`: not formatted. Left out when `null`.
-/// - `error`: the error as a string. Left out when `null`.
-/// - `stackTrace`: the stack trace as a string. Left out when `null`.
-/// - `tags`: an object. Left out when empty.
-/// - `data`: a list of objects with `name`, `description` and `content`.
-///   Left out when `null` or empty.
-/// - `eventId`
-/// - `sequenceNumber`
-/// - `isolateName`: left out when `null`.
-/// - `callerInfo`: left out when `null`.
-///
 /// The [prefixFormat] is ignored: the prefix is written as it is.
 ///
 /// ## Example:
@@ -45,12 +29,18 @@ import 'package:en_logger/en_logger.dart';
 /// }
 /// ```
 /// {@endtemplate}
+///
+/// ## JSON keys
+/// {@macro en_logger_entry_json_keys}
 class JsonLogHandler extends EnLoggerHandler {
   /// # Constructor
   /// ## Description
   /// Creates a new [JsonLogHandler] that writes using [print].
   ///
   /// {@macro json_log_handler}
+  ///
+  /// ## JSON keys
+  /// {@macro en_logger_entry_json_keys}
   JsonLogHandler()
       // ignore: avoid_print
       : _printCallback = print;

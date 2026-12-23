@@ -1,3 +1,16 @@
+## [2.2.0] - 2026-12-23
+
+### Added
+
+- `JsonLogHandler`: writes each log as one JSON object on one line, with `print` or a custom callback.
+- `MemoryLogHandler`: keeps the latest logs in memory, for tests and bug reports.
+- `EnLoggerEntry`: a single log event, with `toJson()`.
+- `EnLoggerHandler.onClose`: hook called when the logger closes, to release the resources held by a handler. Classes that `implements EnLoggerHandler` by hand, instead of extending it, need to add `onClose()`.
+
+### Changed
+
+- A repeated `close()` now waits for the first one to finish, so code inside a handler or a lazy provider must not await it.
+
 ## [2.1.0] - 2026-10-04
 
 ### Added

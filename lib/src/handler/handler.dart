@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:en_logger/en_logger.dart';
 
 /// {@template en_logger_handler}
@@ -5,7 +7,7 @@ import 'package:en_logger/en_logger.dart';
 ///
 /// ## Description
 /// An [EnLoggerHandler] is the one who will actually handle the log message.
-/// Implement this abstract class to create custom log handlers.
+/// Extend this abstract class to create custom log handlers.
 /// [DevLogHandler] is an example of a [EnLoggerHandler].
 /// {@endtemplate}
 ///
@@ -103,6 +105,16 @@ abstract class EnLoggerHandler {
   /// [callerInfo] - Indicates the exact location in your source code
   /// where the log was emitted.
   /// Not available on Web (always `null`).
+  ///
+  /// ## Closing
+  /// {@template en_logger_close_warning}
+  /// [EnLoggerHandler.write], [EnLoggerHandler.onClose] and lazy providers
+  /// must not await [EnLogger.close] on their logger, nor on any logger
+  /// related to it through [EnLogger.getConfiguredInstance]: `close` waits
+  /// for them, so it could wait for itself.
+  /// Calling it without awaiting is safe.
+  /// {@endtemplate}
+  ///
   /// {@macro en_logger_handler_example}
   void write(
     String message, {
@@ -118,4 +130,62 @@ abstract class EnLoggerHandler {
     String? isolateName,
     String? callerInfo,
   });
+
+  /// Called when the logger is closing, to release the resources held by this
+  /// handler (e.g. send the last batch, close a file).
+  ///
+  /// The default implementation does nothing.
+  ///
+  /// ## When it runs
+  /// After the pending [write]s to this handler are completed.
+  ///
+  /// A logger and the instances created from it with
+  /// [EnLogger.getConfiguredInstance] can hold the same handler: the hook runs
+  /// once, when the last open logger holding the handler closes.
+  /// Closing an instance never closes a handler its parent still holds.
+  ///
+  /// Loggers created separately don't know about each other: a handler shared
+  /// by them gets one call from each, so the hook should be safe to run
+  /// more than once.
+  ///
+  /// Removing a handler (e.g. [EnLogger.removeHandler]) doesn't call the hook:
+  /// whoever removes a handler is responsible for releasing it.
+  ///
+  /// ## Waiting and errors
+  /// [EnLogger.close] waits for the returned future,
+  /// [EnLogger.dispose] doesn't.
+  ///
+  /// An error thrown here is reported to the `onError` callback of the logger
+  /// together with this handler. The other handlers are still closed and
+  /// [EnLogger.close] completes normally.
+  ///
+  /// {@macro en_logger_close_warning}
+  ///
+  /// ## Example
+  /// ```dart
+  /// class BatchHandler extends EnLoggerHandler {
+  ///   final List<String> _batch = [];
+  ///
+  ///   @override
+  ///   Future<void> write(String message, {/* ... */}) async {
+  ///     _batch.add(message);
+  ///     if (_batch.length >= 50) {
+  ///       await _flush();
+  ///     }
+  ///   }
+  ///
+  ///   @override
+  ///   Future<void> onClose() => _flush();
+  ///
+  ///   Future<void> _flush() async {
+  ///     if (_batch.isEmpty) {
+  ///       return;
+  ///     }
+  ///     final batch = List.of(_batch);
+  ///     _batch.clear();
+  ///     await api.sendLogs(batch);
+  ///   }
+  /// }
+  /// ```
+  FutureOr<void> onClose() {}
 }

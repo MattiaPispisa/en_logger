@@ -23,6 +23,8 @@ Instead of restricting you to the standard debug console, `EnLogger` acts as a c
 * **Syslog Standards:** All log operations strictly adhere to the standard syslog severity levels (Emergency, Alert, Critical, Error, Warning, Notice, Info, Debug).
 * **Web support:** Works on every Dart platform, Web included (`isolateName` and `callerInfo` are `null` on Web, and colors are disabled by default).
 * **Ready-to-use Console Logger:** Get started immediately with the included `DevLogHandler`, which outputs beautifully colored and formatted messages straight to your developer console.
+* **Structured JSON logs:** `JsonLogHandler` writes each log as one JSON object per line.
+* **In-memory logs:** `MemoryLogHandler` keeps the latest logs, ready to be read in tests and bug reports.
 
 To see these features in action, check out the [example project](./example/main.dart).
 
@@ -40,6 +42,8 @@ To see these features in action, check out the [example project](./example/main.
     - [Closing the logger](#closing-the-logger)
     - [DevLogHandler](#devloghandler)
     - [PrintLogHandler](#printloghandler)
+    - [JsonLogHandler](#jsonloghandler)
+    - [MemoryLogHandler](#memoryloghandler)
     - [CustomHandler](#customhandler)
 
 
@@ -187,7 +191,7 @@ You can trigger this shutdown using two methods depending on your architectural 
 * **`close()`**: The preferred, asynchronous method. You can `await` it to guarantee all pending logs have been fully processed and written before proceeding.
 * **`dispose()`**: A synchronous wrapper around `close()`. It immediately marks the logger as closed and handles the graceful shutdown in the background (fire-and-forget).
 
-*Note: Both methods are safe to call multiple times (idempotent) and automatically cascade the shutdown to any child instances created via `getConfiguredInstance()`.*
+*Note: Both methods are safe to call multiple times (idempotent: a repeated `close()` returns the same future as the first one) and automatically cascade the shutdown to any child instances created via `getConfiguredInstance()`.*
 
 ```dart
 // Asynchronous (Graceful Shutdown)
@@ -200,6 +204,18 @@ void dispose() {
   super.dispose();
 }
 ```
+
+#### onClose
+
+Override `onClose()` in a handler to release its resources (e.g. send the last batch, close a file). The default implementation does nothing.
+
+* It runs after the pending writes to the handler are completed. `close()` waits for it, `dispose()` doesn't.
+* A logger and the instances created from it with `getConfiguredInstance()` can share a handler: the hook runs once, when the last open logger holding it closes. Closing a child never closes a handler its parent still holds, while a handler added only to a child is released when that child closes.
+* Loggers created separately don't know about each other: a handler shared by them gets one call from each, so the hook should be safe to run more than once.
+* Removing a handler (`removeHandler`, `removeHandlers`, `removeAllHandlers`) doesn't call the hook: whoever removes a handler releases it.
+* An error thrown by the hook is reported to `onError` together with the handler. The other handlers are still closed and `close()` completes normally.
+
+> **Warning:** `write`, `onClose()` and lazy providers must not await `close()` on any logger of the family (the logger, its parent and child instances): `close()` waits for them, so it could wait for itself. Calling it without awaiting is safe.
 
 ### DevLogHandler
 
@@ -241,6 +257,55 @@ filters, and `useColors` override as `DevLogHandler`.
     ..configure({Severity.notice: DevLogColor.green()});
 ```
 
+### JsonLogHandler
+
+Writes each log as one JSON object on one line, using `print`.
+
+```dart
+final logger = EnLogger()..addHandler(JsonLogHandler());
+logger.error('API call failed', prefix: 'API', tags: {'user': 'guest'});
+```
+
+```json
+{"timestamp":"2026-12-23T10:15:30.123456Z","severity":"error","message":"API call failed","prefix":"API","tags":{"user":"guest"},"eventId":"3f2b8c1e-9a4d-4e7b-a1c2-5d6e7f8a9b0c","sequenceNumber":0,"isolateName":"main"}
+```
+
+Fields without a value are left out, and the prefix is written as it is, without `prefixFormat`. All the keys are described in the documentation of [`EnLoggerEntry.toJson`](./lib/src/model/entry.dart).
+
+Use `JsonLogHandler.custom` to redirect the output:
+
+```dart
+import 'dart:io';
+
+final handler = JsonLogHandler.custom(printCallback: stderr.writeln);
+```
+
+### MemoryLogHandler
+
+Keeps the last `capacity` logs (default `1000`) in memory as `EnLoggerEntry` objects, which hold every value received by `write`. When the capacity is exceeded the oldest entry is dropped. A capacity below 1 throws a `RangeError`.
+
+Logs are written asynchronously: read `entries` after `await logger.close()` (or once the event loop has run). Closing the logger doesn't empty the handler, while `clear()` does.
+
+In a test:
+
+```dart
+final memory = MemoryLogHandler();
+final logger = EnLogger()..addHandler(memory);
+
+logger.error('API call failed');
+await logger.close();
+
+expect(memory.entries.single.message, 'API call failed');
+```
+
+In a bug report, one JSON object per line:
+
+```dart
+final report = memory.entries
+    .map((entry) => jsonEncode(entry.toJson()))
+    .join('\n');
+```
+
 ### CustomHandler
 
 1. Create a custom handler that extends `EnLoggerHandler`;
@@ -250,7 +315,20 @@ filters, and `useColors` override as `DevLogHandler`.
 ```dart
 class FileHandler extends EnLoggerHandler {
   @override
-  void write(String message) {
+  void write(
+    String message, {
+    required Severity severity,
+    required DateTime timestamp,
+    required String eventId,
+    required Map<String, dynamic> tags,
+    required int sequenceNumber,
+    String? prefix,
+    Object? error,
+    StackTrace? stackTrace,
+    List<EnLoggerData>? data,
+    String? isolateName,
+    String? callerInfo,
+  }) {
     _logToFile(message);
   }
 }
@@ -264,6 +342,46 @@ bool can({required Severity severity, String? prefix}) {
     return severity.atLeastError; // only error and above are evaluated and written
   }
   return true; // every log is evaluated and written (default behavior)
+}
+```
+
+4. Override `onClose` to release resources when the logger closes, e.g. to send the last batch.
+```dart
+class BatchHandler extends EnLoggerHandler {
+  final List<String> _batch = [];
+
+  @override
+  Future<void> write(
+    String message, {
+    required Severity severity,
+    required DateTime timestamp,
+    required String eventId,
+    required Map<String, dynamic> tags,
+    required int sequenceNumber,
+    String? prefix,
+    Object? error,
+    StackTrace? stackTrace,
+    List<EnLoggerData>? data,
+    String? isolateName,
+    String? callerInfo,
+  }) async {
+    _batch.add(message);
+    if (_batch.length >= 50) {
+      await _flush();
+    }
+  }
+
+  @override
+  Future<void> onClose() => _flush();
+
+  Future<void> _flush() async {
+    if (_batch.isEmpty) {
+      return;
+    }
+    final batch = List.of(_batch);
+    _batch.clear();
+    await _sendLogs(batch); // your transport
+  }
 }
 ```
 

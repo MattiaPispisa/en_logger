@@ -19,6 +19,12 @@ void main(List<String> args) async {
   // a print-based handler, useful for CLI tools, scripts, and tests
   final printLogHandler = PrintLogHandler();
 
+  // one JSON object per line
+  final jsonLogHandler = JsonLogHandler();
+
+  // keeps the latest logs in memory
+  final memoryLogHandler = MemoryLogHandler(capacity: 100);
+
   // an enLogger with a default prefix format
   final logger = EnLogger(
     zoneContextKeys: {#userId},
@@ -33,6 +39,9 @@ void main(List<String> args) async {
       VerbosePrintHandler(),
       devLogHandler,
       printLogHandler,
+      jsonLogHandler,
+      memoryLogHandler,
+      BatchPrintHandler(),
     ])
 
     // debug log
@@ -89,6 +98,39 @@ void main(List<String> args) async {
   logger.debug('a debug message');
 
   print(logger.closed); // true
+
+  // entries are still available after close
+  print('${memoryLogHandler.entries.length} logs in memory');
+  print(jsonEncode(memoryLogHandler.entries.first.toJson()));
+}
+
+/// Collects the messages and prints them all when the logger closes.
+class BatchPrintHandler extends EnLoggerHandler {
+  final List<String> _batch = [];
+
+  @override
+  void write(
+    String message, {
+    required Severity severity,
+    required DateTime timestamp,
+    required String eventId,
+    required Map<String, dynamic> tags,
+    required int sequenceNumber,
+    String? prefix,
+    Object? error,
+    StackTrace? stackTrace,
+    List<EnLoggerData>? data,
+    String? isolateName,
+    String? callerInfo,
+  }) {
+    _batch.add(message);
+  }
+
+  @override
+  void onClose() {
+    print('batch of ${_batch.length} logs: ${_batch.join(', ')}');
+    _batch.clear();
+  }
 }
 
 class SentryHandler extends EnLoggerHandler {

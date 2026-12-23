@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:en_logger/en_logger.dart';
 import 'package:en_logger/src/isolate/isolate_name.dart';
@@ -21,6 +20,9 @@ typedef EnLoggerLazyDataProvider = EnLoggerLazyProvider<List<EnLoggerData>>;
 /// [handler] is the [EnLoggerHandler] that failed,
 /// `null` if the error occurred while resolving a lazy message or data, or
 /// while converting a tag to a string: in these cases the log is not written.
+///
+/// [handler] is also `null` if the [EnLoggerEventIdGenerator] failed, but in
+/// this case the log is written, with a UUID v4 as its id.
 typedef EnLoggerErrorCallback = void Function(
   Object error,
   StackTrace stackTrace,
@@ -111,6 +113,17 @@ class EnLogger {
   /// written. If not provided, errors are ignored.
   /// The handler it receives is `null` if the error comes from a lazy provider
   /// or from converting a tag to a string: that log is not written.
+  /// It is also `null` if the error comes from [eventIdGenerator], but in this
+  /// case the log is written.
+  /// Shared with the instances created with [getConfiguredInstance].
+  ///
+  /// [eventIdGenerator] - Optional generator of [EnLoggerEntry.eventId],
+  /// [EnLoggerUuidV4Generator] by default.
+  /// [EnLoggerEventIdGenerator.generate] is called synchronously for each
+  /// written log, and the ids it returns must be unique.
+  /// If it throws, [onError] receives the error and the log is written with a
+  /// UUID v4. A log written by the generator itself, or by [onError] while it
+  /// receives that error, has a UUID v4 too.
   /// Shared with the instances created with [getConfiguredInstance].
   ///
   /// {@macro en_logger}
@@ -120,6 +133,7 @@ class EnLogger {
     Set<Object>? zoneContextKeys,
     bool? includeCallerInfo,
     EnLoggerErrorCallback? onError,
+    EnLoggerEventIdGenerator? eventIdGenerator,
   }) {
     return EnLogger._(
       handlers: handlers
@@ -131,7 +145,10 @@ class EnLogger {
       defaultPrefixFormat: defaultPrefixFormat,
       prefix: null,
       zoneContextKeys: zoneContextKeys,
-      sharedState: _EnLoggerSharedState(onError: onError),
+      sharedState: _EnLoggerSharedState(
+        onError: onError,
+        eventIdGenerator: eventIdGenerator ?? _uuidV4Generator,
+      ),
       includeCallerInfo: includeCallerInfo,
     );
   }
@@ -156,6 +173,9 @@ class EnLogger {
   }
 
   static int _sequenceNumber = 0;
+
+  /// Default generator, and fallback when the provided one can't be used.
+  static const _uuidV4Generator = EnLoggerUuidV4Generator();
 
   final _EnLoggerSharedState _sharedState;
   final List<EnLoggerHandler> _handlers;
@@ -1047,10 +1067,14 @@ class EnLogger {
     }
     tags.addAll(data.tags ?? {});
 
+    // before the timestamp and the sequence number: the generator may write
+    // a log, which comes first
+    final eventId = _generateEventId();
+
     final richData = data.toData(
       timestamp: DateTime.now(),
       tags: tags,
-      eventId: _generateUuidV4(),
+      eventId: eventId,
       sequenceNumber: _sequenceNumber++,
       isolateName: currentIsolateName,
       callerInfo: _includeCallerInfo ? _callerInfo() : null,
@@ -1073,6 +1097,26 @@ class EnLogger {
       _sharedState.removePendingWrite(currentTask, handlersToWrite);
     }).ignore();
     return;
+  }
+
+  /// Never throws: if the generator fails, the id is a UUID v4.
+  ///
+  /// The generator and `onError` run synchronously and may write a log: that
+  /// log doesn't call the generator again, to avoid an infinite recursion.
+  String _generateEventId() {
+    if (_sharedState.generatingEventId) {
+      return _uuidV4Generator.generate();
+    }
+
+    _sharedState.generatingEventId = true;
+    try {
+      return _sharedState.eventIdGenerator.generate();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace, null);
+      return _uuidV4Generator.generate();
+    } finally {
+      _sharedState.generatingEventId = false;
+    }
   }
 
   // The write operations of the handlers are managed in a
@@ -1142,9 +1186,14 @@ class EnLogger {
 }
 
 class _EnLoggerSharedState {
-  _EnLoggerSharedState({this.onError});
+  _EnLoggerSharedState({required this.eventIdGenerator, this.onError});
 
   final EnLoggerErrorCallback? onError;
+
+  final EnLoggerEventIdGenerator eventIdGenerator;
+
+  /// Whether [eventIdGenerator], or [onError] for its error, is running.
+  bool generatingEventId = false;
 
   Future<void> lastLogTask = Future.value();
 

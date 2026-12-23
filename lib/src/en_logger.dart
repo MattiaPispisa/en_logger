@@ -148,7 +148,9 @@ class EnLogger {
         _pendingTasks = {},
         _sharedState = sharedState,
         _zoneContextKeys = zoneContextKeys ?? {},
-        _includeCallerInfo = includeCallerInfo ?? false;
+        _includeCallerInfo = includeCallerInfo ?? false {
+    _sharedState.openLoggers.add(this);
+  }
 
   static int _sequenceNumber = 0;
 
@@ -164,6 +166,9 @@ class EnLogger {
 
   /// Whether the logger is closed ([close] has been **called**).
   bool get closed => _closed;
+
+  /// Result of the first [close] call, returned by the following ones too.
+  Future<void>? _closeResult;
 
   /// Set of instances created ([getConfiguredInstance]) from this logger.
   final Set<EnLogger> _instances;
@@ -904,10 +909,20 @@ class EnLogger {
 
   /// Closes the logger.
   ///
-  /// Waits for all pending "write" operations
-  /// before closing the logger.
+  /// Waits for all pending "write" operations, closes the instances created
+  /// with [getConfiguredInstance], then removes every handler.
   ///
-  /// Clear every handler and created instances.
+  /// Calls [EnLoggerHandler.onClose], and waits for it, on each handler that
+  /// no other open logger holds among those related to this one through
+  /// [getConfiguredInstance]. An error thrown by a handler
+  /// is reported to `onError` and never makes [close] fail.
+  ///
+  /// Calling [close] again returns the same future as the first call.
+  ///
+  /// [EnLoggerHandler.write], [EnLoggerHandler.onClose] and lazy providers
+  /// must not await [close] on this logger, nor on any logger related to it
+  /// through [getConfiguredInstance]: it could wait for itself.
+  /// Calling it without awaiting is safe.
   ///
   /// Use [closed] to check if the logger has been requested to close.
   ///
@@ -920,27 +935,77 @@ class EnLogger {
   /// await logger.close(); // waits for the heavy log to be written then close the logger
   /// logger.debug('message'); // logger is closed, so this message won't be written
   /// ```
-  Future<void> close() async {
-    if (_closed) {
-      return;
-    }
-
+  Future<void> close() {
     _closed = true;
+    return _closeResult ??= _close();
+  }
 
-    if (_pendingTasks.isNotEmpty) {
-      await Future.wait(_pendingTasks.map((t) => t.catchError((_) {})));
+  Future<void> _close() async {
+    // Always awaits, even without pending tasks: handlers must not run before
+    // [_closeResult] is set, or a hook calling [close] would recurse.
+    do {
+      await Future.wait(_pendingTasks);
+    } while (_pendingTasks.isNotEmpty);
+
+    // Each wait leaves time for new instances, handlers or writes,
+    // so everything is checked again after it.
+    while (true) {
+      if (_instances.isNotEmpty) {
+        final instances = _instances.toList();
+        _instances.clear();
+        await Future.wait(instances.map((i) => i.close()));
+        continue;
+      }
+
+      final pendingWrites = {
+        for (final handler in _unsharedHandlers())
+          ...?_sharedState.pendingWrites[handler],
+      };
+      if (pendingWrites.isEmpty) {
+        break;
+      }
+      await Future.wait(pendingWrites);
     }
 
+    // No `await` between the last check and the release of the handlers:
+    // of two loggers closing together, exactly one closes a shared handler.
+    final handlersToClose = _unsharedHandlers();
     _handlers.clear();
-    await Future.wait(_instances.map((i) => i.close()));
-    _instances.clear();
+    _sharedState.openLoggers.remove(this);
+
+    await Future.wait(handlersToClose.map(_closeHandler));
+  }
+
+  /// The distinct handlers of this logger that no other open logger
+  /// of the family holds.
+  ///
+  /// Handlers are compared by identity, since they can override `==`.
+  Set<EnLoggerHandler> _unsharedHandlers() {
+    final others = _sharedState.openLoggers.where((l) => !identical(l, this));
+    final heldByOthers = Set<EnLoggerHandler>.identity()
+      ..addAll(others.expand((l) => l._handlers));
+
+    return Set<EnLoggerHandler>.identity()
+      ..addAll(_handlers.where((h) => !heldByOthers.contains(h)));
+  }
+
+  /// Never completes with an error.
+  Future<void> _closeHandler(EnLoggerHandler handler) async {
+    try {
+      await handler.onClose();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace, handler);
+    }
   }
 
   /// Disposes the logger.
   ///
   /// Synchronous version of [close] that:
-  /// - **doesn't wait** for the completion of the pending tasks;
+  /// - **doesn't wait** for the completion of the pending tasks
+  ///   nor of [EnLoggerHandler.onClose], which still runs;
   /// - **ignores** the result of the [close].
+  ///
+  /// Call [close] afterwards to wait for them.
   void dispose() {
     close().ignore();
   }
@@ -998,9 +1063,11 @@ class EnLogger {
     _sharedState.lastLogTask = currentTask;
 
     _pendingTasks.add(currentTask);
+    _sharedState.addPendingWrite(currentTask, handlersToWrite);
 
     currentTask.whenComplete(() {
       _pendingTasks.remove(currentTask);
+      _sharedState.removePendingWrite(currentTask, handlersToWrite);
     }).ignore();
     return;
   }
@@ -1079,6 +1146,28 @@ class _EnLoggerSharedState {
   final EnLoggerErrorCallback? onError;
 
   Future<void> lastLogTask = Future.value();
+
+  /// The loggers of the family that haven't released their handlers yet.
+  final Set<EnLogger> openLoggers = {};
+
+  /// Pending write tasks of each handler, by identity.
+  /// Handlers without pending writes have no entry.
+  final Map<EnLoggerHandler, Set<Future<void>>> pendingWrites = Map.identity();
+
+  void addPendingWrite(Future<void> task, List<EnLoggerHandler> handlers) {
+    for (final handler in handlers) {
+      pendingWrites.putIfAbsent(handler, () => {}).add(task);
+    }
+  }
+
+  void removePendingWrite(Future<void> task, List<EnLoggerHandler> handlers) {
+    for (final handler in handlers) {
+      final tasks = pendingWrites[handler]?..remove(task);
+      if (tasks != null && tasks.isEmpty) {
+        pendingWrites.remove(handler);
+      }
+    }
+  }
 }
 
 class _BaseEnLogDataDto {

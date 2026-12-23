@@ -11,9 +11,6 @@ import 'package:en_logger/en_logger.dart';
 ///
 /// Use [toJson] to get a representation that can be encoded with `jsonEncode`.
 ///
-/// A minor release may add optional fields: for this reason the class cannot be
-/// extended or implemented.
-///
 /// ## Example:
 /// ```dart
 /// final entry = EnLoggerEntry(

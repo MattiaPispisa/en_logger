@@ -30,28 +30,14 @@ typedef PrintLogCallback = void Function(Object? object);
 /// ```
 /// {@endtemplate}
 class PrintLogHandler extends EnLoggerHandler {
-  /// {@template print_log_handler_constructor}
   /// # Constructor
   /// ## Description
   /// Creates a new [PrintLogHandler] instance.
   ///
   /// ## Parameters
-  /// [prefixFormat] - Format for displaying message prefixes.
-  /// Defaults to [PrefixFormat.snakeSquare].
+  /// {@macro console_log_handler_parameters}
   ///
-  /// [writeIfContains] - Optional list of strings. Messages will only be
-  /// written if they contain at least one of these strings (OR logic).
-  ///
-  /// [writeIfNotContains] - Optional list of strings. Messages will only be
-  /// written if they don't contain any of these strings
-  /// (AND logic with [writeIfContains]).
-  ///
-  /// [useColors] - Whether to emit ANSI color codes. Defaults to `null`,
-  /// which auto-detects support for the current environment.
-  ///
-  /// [handlerId] - Optional id used by [EnLoggerConfig.handlers] to configure
-  /// this handler. See [EnLoggerHandler.handlerId].
-  /// {@endtemplate}
+  /// {@macro en_logger_handler_id}
   ///
   /// {@macro print_log_handler}
   factory PrintLogHandler({
@@ -115,25 +101,15 @@ class PrintLogHandler extends EnLoggerHandler {
   /// Whether ANSI color codes are emitted.
   final bool _useColors;
 
-  /// Write text only if it contains one of the strings in this list (OR logic).
-  ///
-  /// If set, messages will only be written if they contain at least one
-  /// of the strings in this list.
+  /// {@macro console_log_handler_write_if_contains}
   final List<String>? writeIfContains;
 
-  /// Write text only if it doesn't contain any of the strings in this list.
-  ///
-  /// If set, messages will only be written if they don't contain any
-  /// of the strings in this list. This works in conjunction with
-  /// [writeIfContains] (AND logic).
+  /// {@macro console_log_handler_write_if_not_contains}
   final List<String>? writeIfNotContains;
 
   /// Configures print log colors for severity levels.
   ///
-  /// Updates the color configuration for the specified severity levels.
-  /// Severity levels not in [configuration] will keep their default colors.
-  ///
-  /// [configuration] - Map of severity levels to their corresponding colors.
+  /// {@macro console_log_handler_configure}
   ///
   /// Example:
   /// ```dart

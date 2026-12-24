@@ -41,12 +41,12 @@ typedef DeveloperLogCallback = void Function(
 /// ```
 /// {@endtemplate}
 class DevLogHandler extends EnLoggerHandler {
-  /// {@template dev_log_handler_constructor}
   /// # Constructor
   /// ## Description
   /// Creates a new [DevLogHandler] instance.
   ///
   /// ## Parameters
+  /// {@template console_log_handler_parameters}
   /// [prefixFormat] - Format for displaying message prefixes.
   /// Defaults to [PrefixFormat.snakeSquare].
   ///
@@ -59,10 +59,9 @@ class DevLogHandler extends EnLoggerHandler {
   ///
   /// [useColors] - Whether to emit ANSI color codes. Defaults to `null`,
   /// which auto-detects support for the current environment.
-  ///
-  /// [handlerId] - Optional id used by [EnLoggerConfig.handlers] to configure
-  /// this handler. See [EnLoggerHandler.handlerId].
   /// {@endtemplate}
+  ///
+  /// {@macro en_logger_handler_id}
   ///
   /// {@macro dev_log_handler}
   factory DevLogHandler({
@@ -125,25 +124,31 @@ class DevLogHandler extends EnLoggerHandler {
   /// Whether ANSI color codes are emitted.
   final bool _useColors;
 
+  /// {@template console_log_handler_write_if_contains}
   /// Write text only if it contains one of the strings in this list (OR logic).
   ///
   /// If set, messages will only be written if they contain at least one
   /// of the strings in this list.
+  /// {@endtemplate}
   final List<String>? writeIfContains;
 
+  /// {@template console_log_handler_write_if_not_contains}
   /// Write text only if it doesn't contain any of the strings in this list.
   ///
   /// If set, messages will only be written if they don't contain any
   /// of the strings in this list. This works in conjunction with
   /// [writeIfContains] (AND logic).
+  /// {@endtemplate}
   final List<String>? writeIfNotContains;
 
   /// Configures dev log colors for severity levels.
   ///
+  /// {@template console_log_handler_configure}
   /// Updates the color configuration for the specified severity levels.
   /// Severity levels not in [configuration] will keep their default colors.
   ///
   /// [configuration] - Map of severity levels to their corresponding colors.
+  /// {@endtemplate}
   ///
   /// Example:
   /// ```dart

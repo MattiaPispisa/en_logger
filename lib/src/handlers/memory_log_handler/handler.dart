@@ -48,8 +48,7 @@ class MemoryLogHandler extends EnLoggerHandler {
   /// [capacity] - Maximum number of entries to keep. Defaults to `1000`.
   /// A value below 1 throws a [RangeError].
   ///
-  /// [handlerId] - Optional id used by [EnLoggerConfig.handlers] to configure
-  /// this handler. See [EnLoggerHandler.handlerId].
+  /// {@macro en_logger_handler_id}
   ///
   /// {@macro memory_log_handler}
   MemoryLogHandler({this.capacity = 1000, super.handlerId}) {

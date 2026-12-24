@@ -40,29 +40,26 @@ abstract class EnLoggerHandler {
   /// Creates a new [EnLoggerHandler] instance.
   ///
   /// ## Parameters
+  /// {@template en_logger_handler_prefix_format}
   /// [prefixFormat] - Optional format for displaying message prefixes.
   /// If not provided, the logger's default prefix format will be used.
+  /// {@endtemplate}
   ///
-  /// [handlerId] - Optional id used by [EnLoggerConfig.handlers] to configure
-  /// this handler.
+  /// {@template en_logger_handler_id}
+  /// [handlerId] - Optional id that identifies this handler.
+  /// {@endtemplate}
   ///
   /// {@macro en_logger_handler}
   /// {@macro en_logger_handler_example}
   EnLoggerHandler({this.prefixFormat, this.handlerId});
 
-  /// Prefix format for displaying message prefixes.
-  ///
-  /// If not set, the logger's default prefix format will be used.
+  /// {@macro en_logger_handler_prefix_format}
   PrefixFormat? prefixFormat;
 
-  /// Id that [EnLoggerConfig.handlers] uses to refer to this handler.
-  ///
-  /// A handler without an id, or whose id is not listed in the configuration,
-  /// follows the global values. Handlers with the same id share the same
-  /// configuration.
+  /// {@macro en_logger_handler_id}
   ///
   /// ## Example
-  /// A custom handler accepts the id in its constructor:
+  /// A custom handler accepts it in its constructor:
   /// ```dart
   /// class SentryHandler extends EnLoggerHandler {
   ///   SentryHandler({super.handlerId});
@@ -70,15 +67,6 @@ abstract class EnLoggerHandler {
   ///   @override
   ///   void write(EnLoggerEntry entry) => Sentry.captureMessage(entry.message);
   /// }
-  ///
-  /// final logger = EnLogger(
-  ///   handlers: [SentryHandler(handlerId: 'sentry')],
-  ///   config: const EnLoggerConfig(
-  ///     handlers: {
-  ///       'sentry': EnLoggerHandlerConfig(minSeverity: Severity.error),
-  ///     },
-  ///   ),
-  /// );
   /// ```
   final String? handlerId;
 

@@ -107,6 +107,42 @@ final class EnLoggerConfig {
   /// not match any handler are ignored. Handlers with the same id share the
   /// same configuration.
   final Map<String, EnLoggerHandlerConfig> handlers;
+
+  /// Creates a copy of this [EnLoggerConfig] with the given fields replaced.
+  ///
+  /// [enabled] - New value. If null, uses the current value.
+  ///
+  /// [minSeverity] - New minimum severity. If null, uses the current value:
+  /// pass [Severity.debug] to stop filtering by severity.
+  ///
+  /// [handlers] - New map, which replaces the whole current one.
+  /// If null, uses the current value.
+  ///
+  /// Returns a new [EnLoggerConfig] instance with the updated values.
+  ///
+  /// Example:
+  /// ```dart
+  /// // turn off a handler and keep the rest of the configuration
+  /// logger.applyConfig(
+  ///   logger.config.copyWith(
+  ///     handlers: {
+  ///       ...logger.config.handlers,
+  ///       'sentry': const EnLoggerHandlerConfig(enabled: false),
+  ///     },
+  ///   ),
+  /// );
+  /// ```
+  EnLoggerConfig copyWith({
+    bool? enabled,
+    Severity? minSeverity,
+    Map<String, EnLoggerHandlerConfig>? handlers,
+  }) {
+    return EnLoggerConfig(
+      enabled: enabled ?? this.enabled,
+      minSeverity: minSeverity ?? this.minSeverity,
+      handlers: handlers ?? this.handlers,
+    );
+  }
 }
 
 /// {@template en_logger_handler_config}
@@ -142,6 +178,24 @@ final class EnLoggerHandlerConfig {
   ///
   /// Use [Severity.debug] to cancel the global minimum for this handler.
   final Severity? minSeverity;
+
+  /// Creates a copy of this [EnLoggerHandlerConfig] with the given fields
+  /// replaced.
+  ///
+  /// [enabled] - New value. If null, uses the current value.
+  ///
+  /// [minSeverity] - New minimum severity. If null, uses the current value.
+  ///
+  /// To go back to a global value, create a new [EnLoggerHandlerConfig]
+  /// without it.
+  ///
+  /// Returns a new [EnLoggerHandlerConfig] instance with the updated values.
+  EnLoggerHandlerConfig copyWith({bool? enabled, Severity? minSeverity}) {
+    return EnLoggerHandlerConfig(
+      enabled: enabled ?? this.enabled,
+      minSeverity: minSeverity ?? this.minSeverity,
+    );
+  }
 }
 
 bool? _parseEnabled(Object? value, String path) {

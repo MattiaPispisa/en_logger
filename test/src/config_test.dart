@@ -55,6 +55,64 @@ void main() {
     });
   });
 
+  group('EnLoggerConfig.copyWith', () {
+    const console = EnLoggerHandlerConfig(minSeverity: Severity.debug);
+    const config = EnLoggerConfig(
+      enabled: false,
+      minSeverity: Severity.error,
+      handlers: {'console': console},
+    );
+
+    test('should keep the values that are not provided', () {
+      final copy = config.copyWith();
+
+      expect(copy, isNot(same(config)));
+      expect(copy.enabled, isFalse);
+      expect(copy.minSeverity, Severity.error);
+      expect(copy.handlers, {'console': same(console)});
+    });
+
+    test('should replace the provided values', () {
+      const sentry = EnLoggerHandlerConfig(enabled: false);
+      final copy = config.copyWith(
+        enabled: true,
+        minSeverity: Severity.warning,
+        handlers: {...config.handlers, 'sentry': sentry},
+      );
+
+      expect(copy.enabled, isTrue);
+      expect(copy.minSeverity, Severity.warning);
+      expect(copy.handlers, {'console': same(console), 'sentry': same(sentry)});
+
+      // the original one doesn't change
+      expect(config.enabled, isFalse);
+      expect(config.minSeverity, Severity.error);
+      expect(config.handlers.keys, ['console']);
+    });
+  });
+
+  group('EnLoggerHandlerConfig.copyWith', () {
+    const config = EnLoggerHandlerConfig(
+      enabled: false,
+      minSeverity: Severity.error,
+    );
+
+    test('should keep the values that are not provided', () {
+      final copy = config.copyWith();
+
+      expect(copy, isNot(same(config)));
+      expect(copy.enabled, isFalse);
+      expect(copy.minSeverity, Severity.error);
+    });
+
+    test('should replace the provided values', () {
+      final copy = config.copyWith(enabled: true, minSeverity: Severity.debug);
+
+      expect(copy.enabled, isTrue);
+      expect(copy.minSeverity, Severity.debug);
+    });
+  });
+
   group('EnLoggerConfig.fromJson', () {
     test('should read a complete JSON', () {
       final json = jsonDecode('''

@@ -57,9 +57,38 @@ typedef EnLoggerErrorCallback = void Function(
 /// By providing `zoneContextKeys` to the constructor, the logger will capture
 /// only the specified keys from the current execution zone.
 ///
+/// Fixed tags, attached to every log, can be provided with the `tags` parameter
+/// of the constructor and of [getConfiguredInstance].
+///
 /// Additionally, every logging method accepts its own `tags` parameter.
 /// The handlers will receive a single, merged, and sanitized map
-/// containing both the requested zone tags and the method-specific tags.
+/// containing all of them. When the same key is provided more than once,
+/// the most explicit value wins:
+///
+/// 1. the tags of the logging method;
+/// 2. the fixed tags of the instance;
+/// 3. the fixed tags of its parent, and so on up to the first logger;
+/// 4. the tags extracted from the zone.
+///
+/// ```dart
+/// final logger = EnLogger(
+///   handlers: [DevLogHandler()],
+///   tags: {'app': 'shop'},
+/// );
+///
+/// Future<void> handleRequest(String requestId) async {
+///   final requestLogger = logger.getConfiguredInstance(
+///     tags: {'requestId': requestId},
+///   );
+///   try {
+///     requestLogger.info('order created', tags: {'orderId': 42});
+///     // tags: {app: shop, requestId: ..., orderId: 42}
+///   } finally {
+///     // or `logger` would keep the instance in memory
+///     await requestLogger.close();
+///   }
+/// }
+/// ```
 ///
 /// ## Example:
 ///
@@ -107,6 +136,12 @@ class EnLogger {
   /// [zoneContextKeys] - Optional set of keys to extract
   /// from the current execution zone and attach as tags to every log event.
   ///
+  /// [tags] - Optional fixed tags to attach to every log event, including those
+  /// of the instances created with [getConfiguredInstance].
+  /// They override the tags extracted from the zone and are overridden by those
+  /// of the instances and of the logging methods.
+  /// The map is copied: changing it later doesn't affect the logger.
+  ///
   /// [includeCallerInfo] - If `true` `callerInfo` will be calculated
   /// and provided to handlers (not available on Web)
   ///
@@ -140,6 +175,7 @@ class EnLogger {
     List<EnLoggerHandler>? handlers,
     PrefixFormat? defaultPrefixFormat,
     Set<Object>? zoneContextKeys,
+    Map<String, dynamic>? tags,
     bool? includeCallerInfo,
     EnLoggerErrorCallback? onError,
     EnLoggerEventIdGenerator eventIdGenerator = _uuidV4Generator,
@@ -155,6 +191,8 @@ class EnLogger {
       defaultPrefixFormat: defaultPrefixFormat,
       prefix: null,
       zoneContextKeys: zoneContextKeys,
+      tags: {...?tags},
+      parent: null,
       sharedState: _EnLoggerSharedState(
         onError: onError,
         eventIdGenerator: eventIdGenerator,
@@ -169,6 +207,8 @@ class EnLogger {
     required PrefixFormat? defaultPrefixFormat,
     required String? prefix,
     required Set<Object>? zoneContextKeys,
+    required Map<String, dynamic> tags,
+    required EnLogger? parent,
     required _EnLoggerSharedState sharedState,
     required bool? includeCallerInfo,
   })  : _handlers = handlers,
@@ -179,6 +219,8 @@ class EnLogger {
         _pendingTasks = {},
         _sharedState = sharedState,
         _zoneContextKeys = zoneContextKeys ?? {},
+        _tags = tags,
+        _parent = parent,
         _includeCallerInfo = includeCallerInfo ?? false {
     _sharedState.openLoggers.add(this);
   }
@@ -193,6 +235,12 @@ class EnLogger {
 
   final Set<Object> _zoneContextKeys;
 
+  /// Fixed tags of every log, already merged with those of the parent.
+  final Map<String, dynamic> _tags;
+
+  /// The logger that created this one with [getConfiguredInstance].
+  final EnLogger? _parent;
+
   bool _closed;
 
   /// Whether the logger is closed ([close] has been **called**).
@@ -202,6 +250,8 @@ class EnLogger {
   Future<void>? _closeResult;
 
   /// Set of instances created ([getConfiguredInstance]) from this logger.
+  ///
+  /// An instance is removed when it has finished closing.
   final Set<EnLogger> _instances;
 
   /// Pending logs of this logger, whatever their handlers are: each future
@@ -344,6 +394,9 @@ class EnLogger {
   /// - current [EnLoggerHandler] list (a copy, so modifications to handlers
   ///   in the new instance won't affect the original logger)
   ///
+  /// [close] the instance when it is no longer needed (e.g. at the end of
+  /// a request): until then, this logger keeps it in memory.
+  ///
   /// ## Parameters
   /// [prefix] - Optional default prefix to use for all log messages.
   ///
@@ -351,11 +404,19 @@ class EnLogger {
   /// from the current execution zone and attach as tags to every log event.
   /// [zoneContextKeys] provided here will be merged with parent logger's keys.
   ///
+  /// [tags] - Optional fixed tags to attach to every log event of the new
+  /// instance. They are merged with parent logger's tags, and override them
+  /// on equal keys. The parent logger is not affected.
+  /// They override the tags extracted from the zone and are overridden by those
+  /// of the logging methods.
+  /// The map is copied: changing it later doesn't affect the instance.
+  ///
   /// [includeCallerInfo] - If `true` `callerInfo` will be calculated
   /// and provided to handlers (not available on Web)
   ///
   /// ## Returns
-  /// Returns a new [EnLogger] instance with the configured prefix and handlers.
+  /// Returns a new [EnLogger] instance with the configured prefix, tags and
+  /// handlers.
   ///
   /// ## Example:
   /// ```dart
@@ -367,10 +428,18 @@ class EnLogger {
   ///
   /// // Original logger still works without prefix
   /// logger.debug('a debug message'); // a debug message
+  ///
+  /// // Create an instance with fixed tags, and close it when it's done
+  /// final requestLogger = logger.getConfiguredInstance(
+  ///   tags: {'requestId': 'r-1'},
+  /// );
+  /// requestLogger.info('request received'); // tags: {requestId: r-1}
+  /// await requestLogger.close();
   /// ```
   EnLogger getConfiguredInstance({
     String? prefix,
     Set<Object>? zoneContextKeys,
+    Map<String, dynamic>? tags,
     bool? includeCallerInfo,
   }) {
     final mergedZoneKeys = <Object>{
@@ -383,6 +452,8 @@ class EnLogger {
       defaultPrefixFormat: _defaultPrefixFormat?.copyWith(),
       handlers: List.of(_handlers),
       zoneContextKeys: mergedZoneKeys,
+      tags: {..._tags, ...?tags},
+      parent: this,
       sharedState: _sharedState,
       includeCallerInfo: includeCallerInfo ?? _includeCallerInfo,
     );
@@ -1044,6 +1115,9 @@ class EnLogger {
     _sharedState.openLoggers.remove(this);
 
     await Future.wait(handlersToClose.map(_closeHandler));
+
+    // Only now: a parent closing in the meantime must wait for `onClose` too.
+    _parent?._instances.remove(this);
   }
 
   /// Closes the instances created from this logger and returns what to wait for
@@ -1126,7 +1200,9 @@ class EnLogger {
         tags[key is Symbol ? key.name : key.toString()] = value;
       }
     }
-    tags.addAll(data.tags ?? {});
+    tags
+      ..addAll(_tags)
+      ..addAll(data.tags ?? {});
 
     // The generator, or `onError` for its error, is writing this log: calling
     // the generator again could cause an infinite recursion.

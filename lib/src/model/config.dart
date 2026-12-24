@@ -94,7 +94,7 @@ final class EnLoggerConfig {
   /// The least critical severity that is written.
   ///
   /// Logs with this severity or a more critical one pass, that is when
-  /// `severity.level <= minSeverity.level`.
+  /// `severity.atLeast(minSeverity)`.
   /// If `null`, logs are not filtered by severity.
   ///
   /// Used by the handlers that do not set [EnLoggerHandlerConfig.minSeverity].
@@ -174,7 +174,7 @@ final class EnLoggerHandlerConfig {
   /// The least critical severity that the handler writes.
   ///
   /// Logs with this severity or a more critical one pass, that is when
-  /// `severity.level <= minSeverity.level`.
+  /// `severity.atLeast(minSeverity)`.
   /// If `null`, [EnLoggerConfig.minSeverity] is used.
   ///
   /// Use [Severity.debug] to cancel the global minimum for this handler.

@@ -119,7 +119,28 @@ enum Severity {
     }
   }
 
+  /// Returns `true` if this severity is [other] or more critical.
+  ///
+  /// Example:
+  /// ```dart
+  /// Severity.error.atLeast(Severity.warning); // true
+  /// Severity.warning.atLeast(Severity.warning); // true
+  /// Severity.debug.atLeast(Severity.warning); // false
+  /// ```
+  bool atLeast(Severity other) => level <= other.level;
+
+  /// Returns `true` if this severity is [other] or less critical.
+  ///
+  /// Example:
+  /// ```dart
+  /// Severity.debug.atMost(Severity.warning); // true
+  /// Severity.warning.atMost(Severity.warning); // true
+  /// Severity.error.atMost(Severity.warning); // false
+  /// ```
+  bool atMost(Severity other) => level >= other.level;
+
   /// Returns `true` if this severity is error or more critical.
+  /// Shortcut for [atLeast] with [error].
   ///
   /// This includes [emergency], [alert], [critical], and [error].
   ///
@@ -128,5 +149,29 @@ enum Severity {
   /// Severity.error.atLeastError; // true
   /// Severity.warning.atLeastError; // false
   /// ```
-  bool get atLeastError => level <= _errorLevel;
+  bool get atLeastError => atLeast(error);
+
+  /// Whether this severity is [emergency].
+  bool get isEmergency => this == emergency;
+
+  /// Whether this severity is [alert].
+  bool get isAlert => this == alert;
+
+  /// Whether this severity is [critical].
+  bool get isCritical => this == critical;
+
+  /// Whether this severity is [error].
+  bool get isError => this == error;
+
+  /// Whether this severity is [warning].
+  bool get isWarning => this == warning;
+
+  /// Whether this severity is [notice].
+  bool get isNotice => this == notice;
+
+  /// Whether this severity is [informational].
+  bool get isInformational => this == informational;
+
+  /// Whether this severity is [debug].
+  bool get isDebug => this == debug;
 }

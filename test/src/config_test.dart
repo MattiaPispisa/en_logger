@@ -89,6 +89,24 @@ void main() {
       expect(config.minSeverity, Severity.error);
       expect(config.handlers.keys, ['console']);
     });
+
+    test('should not share the handlers map', () {
+      final original = {'console': console};
+      final provided = {'sentry': console};
+
+      final copies = [
+        EnLoggerConfig(handlers: original).copyWith(),
+        config.copyWith(handlers: provided),
+      ];
+      original.clear();
+      provided.clear();
+
+      expect(copies[0].handlers, {'console': same(console)});
+      expect(copies[1].handlers, {'sentry': same(console)});
+      for (final copy in copies) {
+        expect(copy.handlers.clear, throwsUnsupportedError);
+      }
+    });
   });
 
   group('EnLoggerHandlerConfig.copyWith', () {

@@ -116,7 +116,8 @@ final class EnLoggerConfig {
   /// pass [Severity.debug] to stop filtering by severity.
   ///
   /// [handlers] - New map, which replaces the whole current one.
-  /// If null, uses the current value.
+  /// If null, uses the current value. In both cases the map is copied, and the
+  /// one of the new instance is unmodifiable.
   ///
   /// Returns a new [EnLoggerConfig] instance with the updated values.
   ///
@@ -140,7 +141,7 @@ final class EnLoggerConfig {
     return EnLoggerConfig(
       enabled: enabled ?? this.enabled,
       minSeverity: minSeverity ?? this.minSeverity,
-      handlers: handlers ?? this.handlers,
+      handlers: Map.unmodifiable(handlers ?? this.handlers),
     );
   }
 }

@@ -59,6 +59,9 @@ class DevLogHandler extends EnLoggerHandler {
   ///
   /// [useColors] - Whether to emit ANSI color codes. Defaults to `null`,
   /// which auto-detects support for the current environment.
+  ///
+  /// [handlerId] - Optional id used by [EnLoggerConfig.handlers] to configure
+  /// this handler. See [EnLoggerHandler.handlerId].
   /// {@endtemplate}
   ///
   /// {@macro dev_log_handler}
@@ -67,12 +70,14 @@ class DevLogHandler extends EnLoggerHandler {
     List<String>? writeIfContains,
     List<String>? writeIfNotContains,
     bool? useColors,
+    String? handlerId,
   }) {
     return DevLogHandler._(
       prefixFormat: prefixFormat,
       writeIfContains: writeIfContains,
       writeIfNotContains: writeIfNotContains,
       useColors: useColors,
+      handlerId: handlerId,
       logCallback: developer.log,
     );
   }
@@ -88,12 +93,14 @@ class DevLogHandler extends EnLoggerHandler {
     List<String>? writeIfContains,
     List<String>? writeIfNotContains,
     bool? useColors,
+    String? handlerId,
   }) {
     return DevLogHandler._(
       prefixFormat: prefixFormat,
       writeIfContains: writeIfContains,
       writeIfNotContains: writeIfNotContains,
       useColors: useColors,
+      handlerId: handlerId,
       logCallback: logCallback,
     );
   }
@@ -104,6 +111,7 @@ class DevLogHandler extends EnLoggerHandler {
     this.writeIfNotContains,
     PrefixFormat? prefixFormat,
     bool? useColors,
+    super.handlerId,
   })  : _logCallback = logCallback,
         _useColors = useColors ?? supportsAnsiColors,
         super(

@@ -37,11 +37,15 @@ class JsonLogHandler extends EnLoggerHandler {
   /// ## Description
   /// Creates a new [JsonLogHandler] that writes using [print].
   ///
+  /// ## Parameters
+  /// [handlerId] - Optional id used by [EnLoggerConfig.handlers] to configure
+  /// this handler. See [EnLoggerHandler.handlerId].
+  ///
   /// {@macro json_log_handler}
   ///
   /// ## JSON keys
   /// {@macro en_logger_entry_json_keys}
-  JsonLogHandler()
+  JsonLogHandler({super.handlerId})
       // ignore: avoid_print
       : _printCallback = print;
 
@@ -49,8 +53,13 @@ class JsonLogHandler extends EnLoggerHandler {
   ///
   /// Use this constructor to redirect the lines to a different output,
   /// e.g. `stderr.writeln`.
-  JsonLogHandler.custom({required PrintLogCallback printCallback})
-      : _printCallback = printCallback;
+  ///
+  /// [handlerId] - Optional id used by [EnLoggerConfig.handlers] to configure
+  /// this handler. See [EnLoggerHandler.handlerId].
+  JsonLogHandler.custom({
+    required PrintLogCallback printCallback,
+    super.handlerId,
+  }) : _printCallback = printCallback;
 
   final PrintLogCallback _printCallback;
 

@@ -43,14 +43,44 @@ abstract class EnLoggerHandler {
   /// [prefixFormat] - Optional format for displaying message prefixes.
   /// If not provided, the logger's default prefix format will be used.
   ///
+  /// [handlerId] - Optional id used by [EnLoggerConfig.handlers] to configure
+  /// this handler.
+  ///
   /// {@macro en_logger_handler}
   /// {@macro en_logger_handler_example}
-  EnLoggerHandler({this.prefixFormat});
+  EnLoggerHandler({this.prefixFormat, this.handlerId});
 
   /// Prefix format for displaying message prefixes.
   ///
   /// If not set, the logger's default prefix format will be used.
   PrefixFormat? prefixFormat;
+
+  /// Id that [EnLoggerConfig.handlers] uses to refer to this handler.
+  ///
+  /// A handler without an id, or whose id is not listed in the configuration,
+  /// follows the global values. Handlers with the same id share the same
+  /// configuration.
+  ///
+  /// ## Example
+  /// A custom handler accepts the id in its constructor:
+  /// ```dart
+  /// class SentryHandler extends EnLoggerHandler {
+  ///   SentryHandler({super.handlerId});
+  ///
+  ///   @override
+  ///   void write(EnLoggerEntry entry) => Sentry.captureMessage(entry.message);
+  /// }
+  ///
+  /// final logger = EnLogger(
+  ///   handlers: [SentryHandler(handlerId: 'sentry')],
+  ///   config: const EnLoggerConfig(
+  ///     handlers: {
+  ///       'sentry': EnLoggerHandlerConfig(minSeverity: Severity.error),
+  ///     },
+  ///   ),
+  /// );
+  /// ```
+  final String? handlerId;
 
   /// Whether this handler should process the log for the given [severity].
   ///
@@ -58,14 +88,18 @@ abstract class EnLoggerHandler {
   /// Override to filter by level
   /// (e.g. in production only log error and above).
   ///
+  /// The configuration of the logger ([EnLogger.config]) is checked first:
+  /// this method is not called for a log that the configuration excludes, and
+  /// a log rejected here is not written whatever the configuration says.
+  ///
   /// Default is `true` (handler always [write]s).
   bool can({required Severity severity, String? prefix}) => true;
 
   /// Writes a log message.
   ///
-  /// This method is called by [EnLogger] only when [can] returns true for
-  /// the log severity. Implement this method to define how your handler
-  /// processes log messages.
+  /// This method is called by [EnLogger] only when [EnLogger.config] allows
+  /// the log and [can] returns true for its severity. Implement this method to
+  /// define how your handler processes log messages.
   ///
   /// ## Parameters
   /// [entry] - The log to write. Each value is described on the fields of

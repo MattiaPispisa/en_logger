@@ -48,6 +48,9 @@ class PrintLogHandler extends EnLoggerHandler {
   ///
   /// [useColors] - Whether to emit ANSI color codes. Defaults to `null`,
   /// which auto-detects support for the current environment.
+  ///
+  /// [handlerId] - Optional id used by [EnLoggerConfig.handlers] to configure
+  /// this handler. See [EnLoggerHandler.handlerId].
   /// {@endtemplate}
   ///
   /// {@macro print_log_handler}
@@ -56,12 +59,14 @@ class PrintLogHandler extends EnLoggerHandler {
     List<String>? writeIfContains,
     List<String>? writeIfNotContains,
     bool? useColors,
+    String? handlerId,
   }) {
     return PrintLogHandler._(
       prefixFormat: prefixFormat,
       writeIfContains: writeIfContains,
       writeIfNotContains: writeIfNotContains,
       useColors: useColors,
+      handlerId: handlerId,
       // ignore: avoid_print
       printCallback: print,
     );
@@ -78,12 +83,14 @@ class PrintLogHandler extends EnLoggerHandler {
     List<String>? writeIfContains,
     List<String>? writeIfNotContains,
     bool? useColors,
+    String? handlerId,
   }) {
     return PrintLogHandler._(
       prefixFormat: prefixFormat,
       writeIfContains: writeIfContains,
       writeIfNotContains: writeIfNotContains,
       useColors: useColors,
+      handlerId: handlerId,
       printCallback: printCallback,
     );
   }
@@ -94,6 +101,7 @@ class PrintLogHandler extends EnLoggerHandler {
     this.writeIfNotContains,
     PrefixFormat? prefixFormat,
     bool? useColors,
+    super.handlerId,
   })  : _printCallback = printCallback,
         _useColors = useColors ?? supportsAnsiColors,
         super(

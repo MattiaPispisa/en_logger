@@ -12,6 +12,9 @@ import 'package:en_logger/en_logger.dart';
 /// It is an additional filter: a log rejected by [EnLoggerHandler.can] is not
 /// written, whatever the configuration says.
 ///
+/// Pass it to the [EnLogger] constructor, or replace the current one at any
+/// time with [EnLogger.applyConfig].
+///
 /// ## Example:
 /// ```dart
 /// const config = EnLoggerConfig(
@@ -73,6 +76,7 @@ final class EnLoggerConfig {
   /// ```dart
   /// final json = jsonDecode(source) as Map<String, Object?>;
   /// final config = EnLoggerConfig.fromJson(json);
+  /// logger.applyConfig(config);
   /// ```
   factory EnLoggerConfig.fromJson(Map<String, Object?> json) {
     return EnLoggerConfig(
@@ -96,11 +100,12 @@ final class EnLoggerConfig {
   /// Used by the handlers that do not set [EnLoggerHandlerConfig.minSeverity].
   final Severity? minSeverity;
 
-  /// The configuration of the single handlers, by handler id.
+  /// The configuration of the single handlers, by
+  /// [EnLoggerHandler.handlerId].
   ///
-  /// Handlers that are not listed use the global values. Ids that do not match
-  /// any handler are ignored. Handlers with the same id share the same
-  /// configuration.
+  /// Handlers without an id, or not listed, use the global values. Ids that do
+  /// not match any handler are ignored. Handlers with the same id share the
+  /// same configuration.
   final Map<String, EnLoggerHandlerConfig> handlers;
 }
 

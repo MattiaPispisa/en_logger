@@ -306,6 +306,30 @@ void main() {
           false,
         );
       });
+
+      test('should have no handlerId by default', () {
+        expect(
+          PrintLogHandler().handlerId,
+          isNull,
+        );
+        expect(
+          PrintLogHandler.custom(
+            printCallback: (_) {},
+          ).handlerId,
+          isNull,
+        );
+      });
+
+      test('should keep the handlerId', () {
+        expect(PrintLogHandler(handlerId: 'id').handlerId, 'id');
+        expect(
+          PrintLogHandler.custom(
+            printCallback: (_) {},
+            handlerId: 'id',
+          ).handlerId,
+          'id',
+        );
+      });
     },
   );
 }

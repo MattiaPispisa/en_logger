@@ -126,5 +126,29 @@ void main() {
       expect(json['eventId'], isNotEmpty);
       expect(json['sequenceNumber'], isA<int>());
     });
+
+    test('should have no handlerId by default', () {
+      expect(
+        JsonLogHandler().handlerId,
+        isNull,
+      );
+      expect(
+        JsonLogHandler.custom(
+          printCallback: (_) {},
+        ).handlerId,
+        isNull,
+      );
+    });
+
+    test('should keep the handlerId', () {
+      expect(JsonLogHandler(handlerId: 'id').handlerId, 'id');
+      expect(
+        JsonLogHandler.custom(
+          printCallback: (_) {},
+          handlerId: 'id',
+        ).handlerId,
+        'id',
+      );
+    });
   });
 }

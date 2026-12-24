@@ -17,6 +17,7 @@ EnLoggerEntry _entry({
   Object? error,
   StackTrace? stackTrace,
   int sequenceNumber = 0,
+  EnLoggerTraceContext? traceContext,
 }) {
   return EnLoggerEntry(
     message: 'message',
@@ -29,6 +30,7 @@ EnLoggerEntry _entry({
     data: data,
     error: error,
     stackTrace: stackTrace,
+    traceContext: traceContext,
   );
 }
 
@@ -191,6 +193,73 @@ void main() {
       });
       expect(() => jsonEncode(json), returnsNormally);
       expect(entry.tags['custom'], isA<_Custom>());
+    });
+
+    test('should write the trace as the last keys', () {
+      final json = EnLoggerEntry(
+        message: 'message',
+        severity: Severity.debug,
+        timestamp: DateTime.utc(2025),
+        eventId: 'id',
+        tags: const {},
+        sequenceNumber: 0,
+        isolateName: 'main',
+        callerInfo: 'file.dart:1',
+        traceContext: const EnLoggerTraceContext(
+          traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+          spanId: '00f067aa0ba902b7',
+          traceFlags: 1,
+        ),
+      ).toJson();
+
+      expect(json['trace_id'], '4bf92f3577b34da6a3ce929d0e0e4736');
+      expect(json['span_id'], '00f067aa0ba902b7');
+      expect(json['trace_flags'], '01');
+      expect(json.keys.toList(), [
+        'timestamp',
+        'severity',
+        'message',
+        'eventId',
+        'sequenceNumber',
+        'isolateName',
+        'callerInfo',
+        'trace_id',
+        'span_id',
+        'trace_flags',
+      ]);
+    });
+
+    test('should write the trace flags as two lowercase hex digits', () {
+      for (final (flags, expected) in [(0, '00'), (10, '0a'), (255, 'ff')]) {
+        final json = _entry(
+          traceContext: EnLoggerTraceContext(
+            traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+            traceFlags: flags,
+          ),
+        ).toJson();
+
+        expect(json['trace_flags'], expected);
+      }
+    });
+
+    test('should leave out the missing span id and trace flags', () {
+      final json = _entry(
+        traceContext: const EnLoggerTraceContext(
+          traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+        ),
+      ).toJson();
+
+      expect(json['trace_id'], '4bf92f3577b34da6a3ce929d0e0e4736');
+      expect(json.containsKey('span_id'), isFalse);
+      expect(json.containsKey('trace_flags'), isFalse);
+    });
+
+    test('should leave out all the trace keys without a trace', () {
+      final json = _entry().toJson();
+
+      expect(json.containsKey('trace_id'), isFalse);
+      expect(json.containsKey('span_id'), isFalse);
+      expect(json.containsKey('trace_flags'), isFalse);
     });
   });
 

@@ -21,12 +21,37 @@ typedef EnLoggerLazyDataProvider = EnLoggerLazyProvider<List<EnLoggerData>>;
 /// Callback invoked when an error occurs while processing a log.
 ///
 /// [handler] is the [EnLoggerHandler] that failed, `null` if the error doesn't
-/// come from a handler (e.g. a custom [EnLoggerEventIdGenerator] fails).
+/// come from a handler (e.g. a custom [EnLoggerEventIdGenerator] or an
+/// [EnLoggerTraceContextProvider] fails).
 typedef EnLoggerErrorCallback = void Function(
   Object error,
   StackTrace stackTrace,
   EnLoggerHandler? handler,
 );
+
+/// Returns the active trace, `null` if there is none.
+///
+/// Provide it to [EnLogger] to link the logs to the traces of any tracing SDK.
+///
+/// Called synchronously for each written log, in the [Zone] of the caller:
+/// it should be fast.
+///
+/// If it throws, the log is written without a trace and the error is reported
+/// to the `onError` callback of the logger.
+///
+/// ## Example:
+/// ```dart
+/// final logger = EnLogger(
+///   handlers: [JsonLogHandler()],
+///   traceContextProvider: () {
+///     final span = tracer.activeSpan; // from your tracing SDK
+///     return span == null
+///         ? null
+///         : EnLoggerTraceContext(traceId: span.traceId, spanId: span.id);
+///   },
+/// );
+/// ```
+typedef EnLoggerTraceContextProvider = EnLoggerTraceContext? Function();
 
 /// {@template en_logger}
 /// # EnLogger
@@ -150,7 +175,7 @@ class EnLogger {
   /// doesn't prevent the other handlers, nor the following logs, from being
   /// written. If not provided, errors are ignored.
   /// The handler it receives is `null` if the error doesn't come from a handler
-  /// (e.g. a custom [eventIdGenerator] fails).
+  /// (e.g. a custom [eventIdGenerator] or the [traceContextProvider] fails).
   /// Shared with the instances created with [getConfiguredInstance].
   ///
   /// [eventIdGenerator] - Generator of [EnLoggerEntry.eventId],
@@ -163,6 +188,18 @@ class EnLogger {
   /// The generator, and [onError] while it receives that error, can't write
   /// logs with this logger or its instances: they are ignored, to avoid an
   /// infinite recursion.
+  /// Shared with the instances created with [getConfiguredInstance].
+  ///
+  /// [traceContextProvider] - Optional function that returns the active trace,
+  /// or `null` if there is none, written in [EnLoggerEntry.traceContext].
+  /// It is called synchronously for each written log, when the log method is
+  /// called and in the [Zone] of the caller, even if the message is lazy:
+  /// it should be fast.
+  /// If it throws, [onError] receives the error and the log is written without
+  /// a trace.
+  /// The logs written with this logger or its instances by the provider, or by
+  /// [onError] while it receives that error, have no trace: the provider is not
+  /// called again, to avoid an infinite recursion.
   /// Shared with the instances created with [getConfiguredInstance].
   ///
   /// [config] - Optional initial configuration, which turns the handlers on or
@@ -179,6 +216,7 @@ class EnLogger {
     bool? includeCallerInfo,
     EnLoggerErrorCallback? onError,
     EnLoggerEventIdGenerator eventIdGenerator = _uuidV4Generator,
+    EnLoggerTraceContextProvider? traceContextProvider,
     EnLoggerConfig? config,
   }) {
     return EnLogger._(
@@ -196,6 +234,7 @@ class EnLogger {
       sharedState: _EnLoggerSharedState(
         onError: onError,
         eventIdGenerator: eventIdGenerator,
+        traceContextProvider: traceContextProvider,
         config: config ?? const EnLoggerConfig(),
       ),
       includeCallerInfo: includeCallerInfo,
@@ -1221,6 +1260,8 @@ class EnLogger {
       _sharedState.generatingEventId = false;
     }
 
+    final traceContext = _readTraceContext();
+
     final richData = data.toData(
       timestamp: DateTime.now(),
       tags: tags,
@@ -1228,6 +1269,7 @@ class EnLogger {
       sequenceNumber: _sequenceNumber++,
       isolateName: currentIsolateName,
       callerInfo: _includeCallerInfo ? _callerInfo() : null,
+      traceContext: traceContext,
     );
 
     // created by the first handler that is ready, reused by the others
@@ -1245,6 +1287,27 @@ class EnLogger {
 
     _pendingTasks.add(currentTask);
     currentTask.whenComplete(() => _pendingTasks.remove(currentTask)).ignore();
+  }
+
+  /// The active trace, `null` if there is none or if the provider throws.
+  EnLoggerTraceContext? _readTraceContext() {
+    final provider = _sharedState.traceContextProvider;
+
+    // The provider, or `onError` for its error, is writing this log: calling
+    // the provider again could cause an infinite recursion.
+    if (provider == null || _sharedState.readingTraceContext) {
+      return null;
+    }
+
+    _sharedState.readingTraceContext = true;
+    try {
+      return provider();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace, null);
+      return null;
+    } finally {
+      _sharedState.readingTraceContext = false;
+    }
   }
 
   /// Whether [config] lets [handler] write a log with this [severity].
@@ -1286,6 +1349,7 @@ class EnLogger {
         data: data == null ? null : List<EnLoggerData>.unmodifiable(data),
         isolateName: richData.isolateName,
         callerInfo: richData.callerInfo,
+        traceContext: richData.traceContext,
       );
     } catch (error, stackTrace) {
       _reportError(error, stackTrace, null);
@@ -1320,17 +1384,23 @@ class _EnLoggerSharedState {
     required this.eventIdGenerator,
     required this.config,
     this.onError,
+    this.traceContextProvider,
   });
 
   final EnLoggerErrorCallback? onError;
 
   final EnLoggerEventIdGenerator eventIdGenerator;
 
+  final EnLoggerTraceContextProvider? traceContextProvider;
+
   /// The configuration in use, replaced by [EnLogger.applyConfig].
   EnLoggerConfig config;
 
   /// Whether [eventIdGenerator], or [onError] for its error, is running.
   bool generatingEventId = false;
+
+  /// Whether [traceContextProvider], or [onError] for its error, is running.
+  bool readingTraceContext = false;
 
   /// The loggers of the family that haven't released their handlers yet.
   final Set<EnLogger> openLoggers = {};
@@ -1414,6 +1484,7 @@ class _BaseEnLogDataDto {
     required int sequenceNumber,
     required String? isolateName,
     required String? callerInfo,
+    required EnLoggerTraceContext? traceContext,
   }) {
     return _EnLogDataDto(
       tags: tags,
@@ -1422,6 +1493,7 @@ class _BaseEnLogDataDto {
       sequenceNumber: sequenceNumber,
       isolateName: isolateName,
       callerInfo: callerInfo,
+      traceContext: traceContext,
       message: message,
       lazyMessage: lazyMessage,
       severity: severity,
@@ -1442,6 +1514,7 @@ class _EnLogDataDto extends _BaseEnLogDataDto {
     required super.severity,
     this.isolateName,
     this.callerInfo,
+    this.traceContext,
     super.tags,
     super.message,
     super.lazyMessage,
@@ -1461,4 +1534,6 @@ class _EnLogDataDto extends _BaseEnLogDataDto {
   final String? isolateName;
 
   final String? callerInfo;
+
+  final EnLoggerTraceContext? traceContext;
 }

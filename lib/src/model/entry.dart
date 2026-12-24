@@ -40,6 +40,7 @@ final class EnLoggerEntry {
     this.data,
     this.isolateName,
     this.callerInfo,
+    this.traceContext,
   });
 
   /// The content of the log message.
@@ -87,6 +88,12 @@ final class EnLoggerEntry {
   /// `null` if not available.
   final String? callerInfo;
 
+  /// The trace that was active when the log was generated.
+  ///
+  /// Returned by the [EnLoggerTraceContextProvider] provided to [EnLogger].
+  /// `null` if there is none.
+  final EnLoggerTraceContext? traceContext;
+
   /// Converts the entry to a map that `jsonEncode` accepts.
   ///
   /// {@template en_logger_entry_json_keys}
@@ -105,12 +112,21 @@ final class EnLoggerEntry {
   /// - `sequenceNumber`
   /// - `isolateName`: left out when `null`.
   /// - `callerInfo`: left out when `null`.
+  /// - `trace_id`: the trace id. Left out without a trace.
+  /// - `span_id`: the span id. Left out without a trace or when `null`.
+  /// - `trace_flags`: the trace flags as two hexadecimal digits, e.g. `01`.
+  ///   Left out without a trace or when `null`.
+  ///
+  /// The names of the last three are those OpenTelemetry expects in JSON logs.
   /// {@endtemplate}
   ///
   /// Tag values that are not `null`, `String`, `bool`, a finite number or an
   /// iterable of these are converted with `toString()`.
   Map<String, Object?> toJson() {
     final data = this.data;
+    final traceContext = this.traceContext;
+    final spanId = traceContext?.spanId;
+    final traceFlags = traceContext?.traceFlags;
 
     return {
       'timestamp': timestamp.toUtc().toIso8601String(),
@@ -136,6 +152,10 @@ final class EnLoggerEntry {
       'sequenceNumber': sequenceNumber,
       if (isolateName != null) 'isolateName': isolateName,
       if (callerInfo != null) 'callerInfo': callerInfo,
+      if (traceContext != null) 'trace_id': traceContext.traceId,
+      if (spanId != null) 'span_id': spanId,
+      if (traceFlags != null)
+        'trace_flags': traceFlags.toRadixString(16).padLeft(2, '0'),
     };
   }
 

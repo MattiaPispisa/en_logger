@@ -33,6 +33,7 @@ Matcher isEntry({
   Object? data = anything,
   Object? isolateName = anything,
   Object? callerInfo = anything,
+  Object? traceContext = anything,
 }) {
   return isA<EnLoggerEntry>()
       .having((e) => e.message, 'message', message)
@@ -46,5 +47,6 @@ Matcher isEntry({
       .having((e) => e.stackTrace, 'stackTrace', stackTrace)
       .having((e) => e.data, 'data', data)
       .having((e) => e.isolateName, 'isolateName', isolateName)
-      .having((e) => e.callerInfo, 'callerInfo', callerInfo);
+      .having((e) => e.callerInfo, 'callerInfo', callerInfo)
+      .having((e) => e.traceContext, 'traceContext', traceContext);
 }

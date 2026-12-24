@@ -76,8 +76,19 @@ abstract class EnLoggerHandler {
   /// [EnLoggerEntry.data] throws an [UnsupportedError].
   ///
   /// ## Waiting and errors
-  /// The logger waits for the returned future before writing the next log,
-  /// and [EnLogger.close] waits for it too.
+  /// The logger waits for the returned future before writing the next log to
+  /// this handler, and [EnLogger.close] waits for it too.
+  ///
+  /// The other handlers don't wait for it: a slow handler delays only its own
+  /// logs. Each handler receives its logs in order, but there is no guaranteed
+  /// order between different handlers.
+  ///
+  /// The logs waiting for this handler stay in memory until it writes them.
+  ///
+  /// A logger and the instances created from it with
+  /// [EnLogger.getConfiguredInstance] coordinate their writes to a shared
+  /// handler. Loggers created separately don't: their writes to it can be in
+  /// progress at the same time.
   ///
   /// An error thrown here is reported to the `onError` callback of the logger
   /// together with this handler. The other handlers and the following logs

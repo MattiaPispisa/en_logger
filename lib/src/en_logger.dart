@@ -1179,8 +1179,7 @@ class EnLogger {
     final enabled = handlerConfig?.enabled ?? config.enabled;
     final minSeverity = handlerConfig?.minSeverity ?? config.minSeverity;
 
-    return enabled &&
-        (minSeverity == null || severity.level <= minSeverity.level);
+    return enabled && (minSeverity == null || severity.atLeast(minSeverity));
   }
 
   /// Resolves the lazy message and data, and creates the entry to write.

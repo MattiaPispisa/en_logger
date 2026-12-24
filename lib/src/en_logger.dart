@@ -119,6 +119,8 @@ class EnLogger {
   /// [EnLoggerEventIdGenerator.generate] is called synchronously for each
   /// written log, and the ids it returns must be unique.
   /// If it throws, [onError] receives the error and the log is not written.
+  /// Provide [onError] together with a custom generator, or these logs are lost
+  /// silently. If you need a fallback id, handle it inside the generator.
   /// The generator, and [onError] while it receives that error, can't write
   /// logs with this logger or its instances: they are ignored, to avoid an
   /// infinite recursion.

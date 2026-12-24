@@ -360,6 +360,45 @@ void main() {
           false,
         );
       });
+
+      test('should have no handlerId by default', () {
+        expect(DevLogHandler().handlerId, isNull);
+        expect(
+          DevLogHandler.custom(
+            logCallback: (
+              String message, {
+              DateTime? time,
+              int? sequenceNumber,
+              int level = 0,
+              String name = '',
+              Zone? zone,
+              Object? error,
+              StackTrace? stackTrace,
+            }) {},
+          ).handlerId,
+          isNull,
+        );
+      });
+
+      test('should keep the handlerId', () {
+        expect(DevLogHandler(handlerId: 'id').handlerId, 'id');
+        expect(
+          DevLogHandler.custom(
+            logCallback: (
+              String message, {
+              DateTime? time,
+              int? sequenceNumber,
+              int level = 0,
+              String name = '',
+              Zone? zone,
+              Object? error,
+              StackTrace? stackTrace,
+            }) {},
+            handlerId: 'id',
+          ).handlerId,
+          'id',
+        );
+      });
     },
   );
 }

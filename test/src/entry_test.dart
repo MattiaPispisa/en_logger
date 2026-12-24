@@ -16,6 +16,7 @@ EnLoggerEntry _entry({
   DateTime? timestamp,
   Object? error,
   StackTrace? stackTrace,
+  int sequenceNumber = 0,
 }) {
   return EnLoggerEntry(
     message: 'message',
@@ -23,7 +24,7 @@ EnLoggerEntry _entry({
     timestamp: timestamp ?? DateTime.utc(2025),
     eventId: 'id',
     tags: tags,
-    sequenceNumber: 0,
+    sequenceNumber: sequenceNumber,
     prefix: prefix,
     data: data,
     error: error,
@@ -190,6 +191,27 @@ void main() {
       });
       expect(() => jsonEncode(json), returnsNormally);
       expect(entry.tags['custom'], isA<_Custom>());
+    });
+  });
+
+  group('EnLoggerEntryIterable', () {
+    test('should sort the entries in the order the logs were created', () {
+      final entries = [
+        for (final number in [2, 0, 3, 1]) _entry(sequenceNumber: number),
+      ];
+
+      final sorted = entries.sortedBySequenceNumber();
+
+      expect([for (final e in sorted) e.sequenceNumber], [0, 1, 2, 3]);
+      expect(
+        [for (final e in entries) e.sequenceNumber],
+        [2, 0, 3, 1],
+        reason: 'the original list must not change',
+      );
+    });
+
+    test('should sort an empty iterable', () {
+      expect(const <EnLoggerEntry>[].sortedBySequenceNumber(), isEmpty);
     });
   });
 }

@@ -152,3 +152,24 @@ final class EnLoggerEntry {
     return value.toString();
   }
 }
+
+/// Utilities for a collection of [EnLoggerEntry].
+extension EnLoggerEntryIterable on Iterable<EnLoggerEntry> {
+  /// Returns a new list, sorted in the order the logs were created
+  /// ([EnLoggerEntry.sequenceNumber]).
+  ///
+  /// Useful to merge the logs received by different handlers, which are not
+  /// written in a common order.
+  ///
+  /// ## Example:
+  /// ```dart
+  /// final entries = [
+  ///   ...memoryHandler.entries,
+  ///   ...otherMemoryHandler.entries,
+  /// ].sortedBySequenceNumber();
+  /// ```
+  List<EnLoggerEntry> sortedBySequenceNumber() {
+    return toList()
+      ..sort((a, b) => a.sequenceNumber.compareTo(b.sequenceNumber));
+  }
+}

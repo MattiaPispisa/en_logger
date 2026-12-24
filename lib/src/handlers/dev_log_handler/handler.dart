@@ -41,12 +41,12 @@ typedef DeveloperLogCallback = void Function(
 /// ```
 /// {@endtemplate}
 class DevLogHandler extends EnLoggerHandler {
-  /// {@template dev_log_handler_constructor}
   /// # Constructor
   /// ## Description
   /// Creates a new [DevLogHandler] instance.
   ///
   /// ## Parameters
+  /// {@template console_log_handler_parameters}
   /// [prefixFormat] - Format for displaying message prefixes.
   /// Defaults to [PrefixFormat.snakeSquare].
   ///
@@ -61,18 +61,22 @@ class DevLogHandler extends EnLoggerHandler {
   /// which auto-detects support for the current environment.
   /// {@endtemplate}
   ///
+  /// {@macro en_logger_handler_id}
+  ///
   /// {@macro dev_log_handler}
   factory DevLogHandler({
     PrefixFormat? prefixFormat,
     List<String>? writeIfContains,
     List<String>? writeIfNotContains,
     bool? useColors,
+    String? handlerId,
   }) {
     return DevLogHandler._(
       prefixFormat: prefixFormat,
       writeIfContains: writeIfContains,
       writeIfNotContains: writeIfNotContains,
       useColors: useColors,
+      handlerId: handlerId,
       logCallback: developer.log,
     );
   }
@@ -88,12 +92,14 @@ class DevLogHandler extends EnLoggerHandler {
     List<String>? writeIfContains,
     List<String>? writeIfNotContains,
     bool? useColors,
+    String? handlerId,
   }) {
     return DevLogHandler._(
       prefixFormat: prefixFormat,
       writeIfContains: writeIfContains,
       writeIfNotContains: writeIfNotContains,
       useColors: useColors,
+      handlerId: handlerId,
       logCallback: logCallback,
     );
   }
@@ -104,6 +110,7 @@ class DevLogHandler extends EnLoggerHandler {
     this.writeIfNotContains,
     PrefixFormat? prefixFormat,
     bool? useColors,
+    super.handlerId,
   })  : _logCallback = logCallback,
         _useColors = useColors ?? supportsAnsiColors,
         super(
@@ -117,25 +124,31 @@ class DevLogHandler extends EnLoggerHandler {
   /// Whether ANSI color codes are emitted.
   final bool _useColors;
 
+  /// {@template console_log_handler_write_if_contains}
   /// Write text only if it contains one of the strings in this list (OR logic).
   ///
   /// If set, messages will only be written if they contain at least one
   /// of the strings in this list.
+  /// {@endtemplate}
   final List<String>? writeIfContains;
 
+  /// {@template console_log_handler_write_if_not_contains}
   /// Write text only if it doesn't contain any of the strings in this list.
   ///
   /// If set, messages will only be written if they don't contain any
   /// of the strings in this list. This works in conjunction with
   /// [writeIfContains] (AND logic).
+  /// {@endtemplate}
   final List<String>? writeIfNotContains;
 
   /// Configures dev log colors for severity levels.
   ///
+  /// {@template console_log_handler_configure}
   /// Updates the color configuration for the specified severity levels.
   /// Severity levels not in [configuration] will keep their default colors.
   ///
   /// [configuration] - Map of severity levels to their corresponding colors.
+  /// {@endtemplate}
   ///
   /// Example:
   /// ```dart

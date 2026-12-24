@@ -108,7 +108,7 @@ void main() {
     });
 
     test(
-        'should be a UUID v4 if the generator throws, '
+        'should not write the log if the generator throws, '
         'without affecting the following logs', () async {
       final failure = StateError('generator failed');
       final errors = <(Object, EnLoggerHandler?)>[];
@@ -116,17 +116,38 @@ void main() {
       final logger = EnLogger(
         handlers: [handler],
         eventIdGenerator: _CountingGenerator(
-          onGenerate: (call) => call == 1 ? throw failure : null,
+          onGenerate: (call) => call == 2 ? throw failure : null,
         ),
         onError: (error, _, handler) => errors.add((error, handler)),
       )
         ..info('a')
-        ..info('b');
+        ..info('b')
+        ..info('c');
       await logger.close();
 
       expect(errors, [(failure, null)]);
-      expect(handler.messages, ['a', 'b']);
-      expect(handler.eventIds, [_isUuidV4, 'id-2']);
+      expect(handler.messages, ['a', 'c']);
+      expect(handler.eventIds, ['id-1', 'id-3']);
+      expect(
+        handler.entries.last.sequenceNumber,
+        handler.entries.first.sequenceNumber + 1,
+      );
+    });
+
+    test('should not evaluate the lazy message if the generator throws',
+        () async {
+      var evaluations = 0;
+      final handler = _RecordingHandler();
+      final logger = EnLogger(
+        handlers: [handler],
+        eventIdGenerator: _CountingGenerator(
+          onGenerate: (_) => throw StateError('generator failed'),
+        ),
+      )..lazyInfo(() => ++evaluations);
+      await logger.close();
+
+      expect(evaluations, 0);
+      expect(handler.entries, isEmpty);
     });
 
     test('should not recurse if onError logs the failure of the generator',
@@ -134,7 +155,8 @@ void main() {
       var errorCount = 0;
       final handler = _RecordingHandler();
       final generator = _CountingGenerator(
-        onGenerate: (_) => throw StateError('generator failed'),
+        onGenerate: (call) =>
+            call == 1 ? throw StateError('generator failed') : null,
       );
       late final EnLogger logger;
       logger = EnLogger(
@@ -145,13 +167,15 @@ void main() {
           logger.error('from onError');
         },
       );
-      logger.info('a');
+      logger
+        ..info('a')
+        ..info('b');
       await logger.close();
 
-      expect(handler.messages, unorderedEquals(['a', 'from onError']));
-      expect(handler.eventIds, [_isUuidV4, _isUuidV4]);
+      expect(handler.messages, ['b']);
+      expect(handler.eventIds, ['id-2']);
       expect(errorCount, 1);
-      expect(generator.calls, 1);
+      expect(generator.calls, 2);
     });
 
     test('should not recurse if the generator writes a log', () async {
@@ -162,15 +186,14 @@ void main() {
       );
       logger = EnLogger(handlers: [handler], eventIdGenerator: generator);
       // ignore: cascade_invocations, the generator needs logger to be assigned
-      logger.info('a');
+      logger
+        ..info('a')
+        ..info('b');
       await logger.close();
 
-      expect(
-        {for (final e in handler.entries) e.message: e.eventId},
-        {'a': 'id-1', 'from generator': _isUuidV4},
-      );
-      expect(handler.entries, hasLength(2));
-      expect(generator.calls, 1);
+      expect(handler.messages, ['a', 'b']);
+      expect(handler.eventIds, ['id-1', 'id-2']);
+      expect(generator.calls, 2);
     });
   });
 }

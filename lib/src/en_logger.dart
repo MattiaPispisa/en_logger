@@ -5,7 +5,7 @@ import 'package:en_logger/src/isolate/isolate_name.dart';
 
 part '_helper.dart';
 
-/// Default generator of [EnLogger], and fallback when the provided one fails.
+/// Default generator of [EnLogger].
 const _uuidV4Generator = EnLoggerUuidV4Generator();
 
 /// An async closure that returns a value of type [T].
@@ -118,9 +118,10 @@ class EnLogger {
   /// [EnLoggerUuidV4Generator] if not provided.
   /// [EnLoggerEventIdGenerator.generate] is called synchronously for each
   /// written log, and the ids it returns must be unique.
-  /// If it throws, [onError] receives the error and the log is written with a
-  /// UUID v4. A log written by the generator itself, or by [onError] while it
-  /// receives that error, has a UUID v4 too.
+  /// If it throws, [onError] receives the error and the log is not written.
+  /// The generator, and [onError] while it receives that error, can't write
+  /// logs with this logger or its instances: they are ignored, to avoid an
+  /// infinite recursion.
   /// Shared with the instances created with [getConfiguredInstance].
   ///
   /// {@macro en_logger}
@@ -1061,18 +1062,21 @@ class EnLogger {
     }
     tags.addAll(data.tags ?? {});
 
-    // before the timestamp and the sequence number: the generator may write
-    // a log, which comes first
-    String eventId;
-    final alreadyGenerating = _sharedState.generatingEventId;
+    // The generator, or `onError` for its error, is writing this log: calling
+    // the generator again could cause an infinite recursion.
+    if (_sharedState.generatingEventId) {
+      return;
+    }
+
+    final String eventId;
     _sharedState.generatingEventId = true;
     try {
-      eventId = _generateEventId(useDefault: alreadyGenerating);
+      eventId = _sharedState.eventIdGenerator.generate();
     } catch (error, stackTrace) {
       _reportError(error, stackTrace, null);
-      eventId = _uuidV4Generator.generate();
+      return;
     } finally {
-      _sharedState.generatingEventId = alreadyGenerating;
+      _sharedState.generatingEventId = false;
     }
 
     final richData = data.toData(
@@ -1101,17 +1105,6 @@ class EnLogger {
       _sharedState.removePendingWrite(currentTask, handlersToWrite);
     }).ignore();
     return;
-  }
-
-  /// Returns the id of a new log, or throws the error of the generator.
-  ///
-  /// [useDefault] skips the provided generator. It is needed for a log written
-  /// by the generator itself, or by `onError` for its error: calling the
-  /// generator again could cause an infinite recursion.
-  String _generateEventId({required bool useDefault}) {
-    final generator =
-        useDefault ? _uuidV4Generator : _sharedState.eventIdGenerator;
-    return generator.generate();
   }
 
   // The write operations of the handlers are managed in a

@@ -46,6 +46,10 @@ typedef EnLoggerErrorCallback = void Function(
 /// will write the log. This allows to skip expensive computations
 /// when the log level is disabled.
 ///
+/// A closure is evaluated once per log, when the first of the handlers that
+/// will write the log is ready for it. The other handlers reuse the result.
+/// A slow closure delays only the handlers that will write that log.
+///
 /// ## Tags & Zones
 /// [EnLogger] can automatically extract contextual data (tags)
 /// from Dart's [Zone.current] and attach them to every log event.
@@ -193,10 +197,11 @@ class EnLogger {
   /// Set of instances created ([getConfiguredInstance]) from this logger.
   final Set<EnLogger> _instances;
 
-  /// Pending writes started by this logger, whatever their handlers are.
+  /// Pending logs of this logger, whatever their handlers are: each future
+  /// completes when all the handlers of the log are done with it.
   ///
   /// [close] waits for all of them, even when their handlers stay open because
-  /// another logger holds them. See [_EnLoggerSharedState.pendingWrites] for
+  /// another logger holds them. See [_EnLoggerSharedState.lastWrites] for
   /// the writes of a handler.
   final Set<Future<void>> _pendingTasks;
 
@@ -990,7 +995,7 @@ class EnLogger {
     final remaining = [
       for (final instance in _instances) instance.close(),
       for (final handler in _unsharedHandlers())
-        ...?_sharedState.pendingWrites[handler],
+        if (_sharedState.lastWrites[handler] case final lastWrite?) lastWrite,
     ];
     _instances.clear();
     return remaining;
@@ -1090,35 +1095,28 @@ class EnLogger {
       callerInfo: _includeCallerInfo ? _callerInfo() : null,
     );
 
-    /// wait for the completion of the previous log task
-    /// to maintain the order of logs
-    final currentTask = _sharedState.lastLogTask.then<FutureOr<void>>((_) {
-      return _asyncWrite(richData, handlersToWrite: handlersToWrite);
-    })
-      ..ignore();
+    // created by the first handler that is ready, reused by the others
+    late final entryResult = _createEntry(richData);
 
-    _sharedState.lastLogTask = currentTask;
+    final currentTask = Future.wait([
+      for (final handler in handlersToWrite)
+        _sharedState.enqueue(handler, () async {
+          final entry = await entryResult;
+          if (entry != null) {
+            await _writeEntry(handler, entry);
+          }
+        }),
+    ]);
 
     _pendingTasks.add(currentTask);
-    _sharedState.addPendingWrite(currentTask, handlersToWrite);
-
-    currentTask.whenComplete(() {
-      _pendingTasks.remove(currentTask);
-      _sharedState.removePendingWrite(currentTask, handlersToWrite);
-    }).ignore();
-    return;
+    currentTask.whenComplete(() => _pendingTasks.remove(currentTask)).ignore();
   }
 
-  // The write operations of the handlers are managed in a
-  // separate task since attachments with unknown sizes might be present.
-  //
-  // Never completes with an error: a failure must not break the chain of
-  // the following logs.
-  Future<void> _asyncWrite(
-    _EnLogDataDto richData, {
-    required Iterable<EnLoggerHandler> handlersToWrite,
-  }) async {
-    final EnLoggerEntry entry;
+  /// Resolves the lazy message and data, and creates the entry to write.
+  ///
+  /// Never completes with an error, which would break the queues of the
+  /// handlers: a failure is reported and the result is `null`.
+  Future<EnLoggerEntry?> _createEntry(_EnLogDataDto richData) async {
     try {
       final message = richData.lazyMessage != null
           ? (await richData.lazyMessage!())
@@ -1129,7 +1127,7 @@ class EnLogger {
           : richData.data;
 
       // shared by all the handlers: none of them can change it
-      entry = EnLoggerEntry(
+      return EnLoggerEntry(
         message: message.toString(),
         severity: richData.severity,
         timestamp: richData.timestamp,
@@ -1145,12 +1143,8 @@ class EnLogger {
       );
     } catch (error, stackTrace) {
       _reportError(error, stackTrace, null);
-      return;
+      return null;
     }
-
-    await Future.wait(
-      handlersToWrite.map((handler) => _writeEntry(handler, entry)),
-    );
   }
 
   /// Never completes with an error.
@@ -1185,34 +1179,41 @@ class _EnLoggerSharedState {
   /// Whether [eventIdGenerator], or [onError] for its error, is running.
   bool generatingEventId = false;
 
-  Future<void> lastLogTask = Future.value();
-
   /// The loggers of the family that haven't released their handlers yet.
   final Set<EnLogger> openLoggers = {};
 
-  /// Pending writes to each handler, started by any logger of the family.
+  /// The last write queued for each handler, by any logger of the family.
   ///
-  /// A logger waits for them before calling [EnLoggerHandler.onClose]. Its own
+  /// The writes of a handler run one at a time, in order: when the last one is
+  /// completed, the previous ones are too. Different handlers don't wait for
+  /// each other.
+  ///
+  /// A logger waits for it before calling [EnLoggerHandler.onClose]. Its own
   /// [EnLogger._pendingTasks] are not enough: another logger may have started
   /// a write to the handler and then removed it, while the write is pending.
   ///
   /// Handlers are compared by identity, since they can override `==`.
   /// A handler without pending writes has no entry.
-  final Map<EnLoggerHandler, Set<Future<void>>> pendingWrites = Map.identity();
+  final Map<EnLoggerHandler, Future<void>> lastWrites = Map.identity();
 
-  void addPendingWrite(Future<void> task, List<EnLoggerHandler> handlers) {
-    for (final handler in handlers) {
-      pendingWrites.putIfAbsent(handler, () => {}).add(task);
-    }
-  }
+  /// Runs [write] after the writes already queued for [handler], and never
+  /// synchronously. The result completes when [write] is completed.
+  ///
+  /// [write] must not fail: an error would break the queue.
+  Future<void> enqueue(
+    EnLoggerHandler handler,
+    Future<void> Function() write,
+  ) {
+    final previous = lastWrites[handler] ?? Future<void>.value();
+    final current = previous.then((_) => write());
+    lastWrites[handler] = current;
 
-  void removePendingWrite(Future<void> task, List<EnLoggerHandler> handlers) {
-    for (final handler in handlers) {
-      final tasks = pendingWrites[handler]?..remove(task);
-      if (tasks != null && tasks.isEmpty) {
-        pendingWrites.remove(handler);
+    current.whenComplete(() {
+      if (identical(lastWrites[handler], current)) {
+        lastWrites.remove(handler);
       }
-    }
+    }).ignore();
+    return current;
   }
 }
 

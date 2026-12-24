@@ -25,6 +25,9 @@ Instead of restricting you to the standard debug console, `EnLogger` acts as a c
 * **Ready-to-use Console Logger:** Get started immediately with the included `DevLogHandler`, which outputs beautifully colored and formatted messages straight to your developer console.
 * **Structured JSON logs:** `JsonLogHandler` writes each log as one JSON object per line.
 * **In-memory logs:** `MemoryLogHandler` keeps the latest logs, ready to be read in tests and bug reports.
+* **Custom event ids:** Every log has a unique id, a UUID v4 by default or one from your own generator (see [Event id](#event-id)).
+* **Independent handler queues:** A slow handler delays only its own logs (see [Handler queues](#handler-queues)).
+* **Runtime configuration:** Turn handlers on or off and change their minimum severity while the app is running, also from JSON (see [Runtime configuration](#runtime-configuration)).
 
 To see these features in action, check out the [example project](./example/main.dart).
 
@@ -38,6 +41,9 @@ To see these features in action, check out the [example project](./example/main.
     - [Lazy messages](#lazy-messages)
     - [Tags & Zones](#tags--zones)
     - [Caller Info](#caller-info)
+    - [Event id](#event-id)
+    - [Handler queues](#handler-queues)
+    - [Runtime configuration](#runtime-configuration)
     - [Error handling](#error-handling)
     - [Closing the logger](#closing-the-logger)
     - [DevLogHandler](#devloghandler)
@@ -111,17 +117,18 @@ instLogger.error(
 
 ### Lazy messages
 
-Lazy messages are not evaluated until at least one handler is going to write them.
+Lazy messages are not evaluated unless at least one handler is going to write them.
 Use them to avoid expensive computations when a log level is disabled (e.g. in production, where debug is often turned off).
 
-The message closure is only called when at least one handler returns `true` from `can(severity)` for that log.
+The message closure is only called when, for at least one handler, the [active configuration](#runtime-configuration) allows the log and `can` returns `true`.
 
 ```dart
 logger.lazyDebug(() => 'a lazy debug message');
-// The closure is not run if debug is disabled (every handler's `can` returns `false`)
+// The closure is not run if debug is disabled for every handler,
+// by the configuration or by `can`
 ```
 
-By default, `can` returns `true` for every handler, so all log levels are written unless you override it.
+By default the configuration filters nothing and `can` returns `true`, so all log levels are written.
 
 The message callbacks (e.g. the closure passed to `lazyDebug`) may be asynchronous. Handle exceptions inside the callback, otherwise they are ignored.
 
@@ -168,11 +175,51 @@ final logger = EnLogger(includeCallerInfo: true);
 
 > `callerInfo` relies on the Dart VM stack trace format, so it is not available on Web (it is always `null`).
 
+### Event id
+
+Every log has an `eventId`, a UUID v4 by default. To use your own ids, pass an `EnLoggerEventIdGenerator` to the logger, as shown in the [example](./example/main.dart).
+
+### Handler queues
+
+Each handler has its own write queue:
+
+* A handler receives its logs in order (FIFO), and the next `write` starts only when the previous one is completed.
+* A slow handler delays only its own logs. The other handlers don't wait for it.
+* There is no guaranteed order between different handlers. Use `sortedBySequenceNumber()` on a collection of `EnLoggerEntry` to reorder the logs.
+* A lazy message or data provider is evaluated once per log, and its result is shared by all the handlers. A slow provider delays only the handlers that receive that log, so the providers of different logs can be running at the same time.
+* `close()` waits for the pending logs of all the handlers.
+
+The logs waiting for a slow handler stay in memory until it writes them.
+
+A logger and the instances created from it with `getConfiguredInstance()` share the queue of a handler. Loggers created separately don't coordinate: if they share a handler, their writes to it can be in progress at the same time.
+
+### Runtime configuration
+
+Choose what to log with an injectable configuration, for all the handlers or for a single one. It can be replaced while the app is running:
+
+```dart
+final logger = EnLogger(
+  handlers: [
+    PrintLogHandler(handlerId: 'console'),
+    JsonLogHandler(handlerId: 'json'),
+  ],
+  config: const EnLoggerConfig(
+    minSeverity: Severity.warning,
+    handlers: {'json': EnLoggerHandlerConfig(enabled: false)},
+  ),
+);
+
+// later, e.g. from a remote configuration
+logger.applyConfig(EnLoggerConfig.fromJson(json));
+```
+
+The JSON format and all the rules are described in the documentation of [`EnLoggerConfig`](./lib/src/model/config.dart).
+
 ### Error handling
 
 A failing handler never stops the logger: if a handler (or a lazy message/data provider) throws, the other handlers still write the log, and the following logs are written as usual.
 
-Use `onError` to be notified of these errors (`handler` is `null` when a lazy provider failed, or when a tag can't be converted):
+Use `onError` to be notified of these errors (`handler` is `null` if the error doesn't come from a handler, e.g. a custom [event id generator](#event-id) fails):
 
 ```dart
 final logger = EnLogger(
@@ -323,11 +370,11 @@ class FileHandler extends EnLoggerHandler {
 }
 ```
 
-`write` returns `FutureOr<void>`, so it can be `void` or `Future<void>`. The logger waits for the returned `Future` before writing the next log.
+`write` returns `FutureOr<void>`, so it can be `void` or `Future<void>`. The logger waits for the returned `Future` before writing the next log to the same handler (see [Handler queues](#handler-queues)).
 
 The same entry is passed to all the handlers, so it is read-only: `tags`, the lists inside them and `data` can't be modified. Copy them if you need to change them.
 
-3. Override `can` method to filter logs to complete skip the log evaluation.
+3. Override `can` method to filter logs to complete skip the log evaluation. It is called only for the logs allowed by the [configuration](#runtime-configuration).
 ```dart
 @override
 bool can({required Severity severity, String? prefix}) {
@@ -364,6 +411,8 @@ class BatchHandler extends EnLoggerHandler {
   }
 }
 ```
+
+5. Accept `super.handlerId` in the constructor to make the handler [configurable](#runtime-configuration) by id.
 
 Some examples are shown in the [example](./example/main.dart) project.
 

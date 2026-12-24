@@ -171,5 +171,13 @@ void main() {
       expect(_messages(handler), ['first', 'second']);
       expect(handler.entries.last.error, same(error));
     });
+
+    test('should have no handlerId by default', () {
+      expect(MemoryLogHandler().handlerId, isNull);
+    });
+
+    test('should keep the handlerId', () {
+      expect(MemoryLogHandler(handlerId: 'id').handlerId, 'id');
+    });
   });
 }

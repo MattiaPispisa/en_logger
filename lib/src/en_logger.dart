@@ -130,6 +130,11 @@ class EnLogger {
   /// infinite recursion.
   /// Shared with the instances created with [getConfiguredInstance].
   ///
+  /// [config] - Optional initial configuration, which turns the handlers on or
+  /// off and sets their minimum severity. By default nothing is filtered.
+  /// Use [applyConfig] to replace it later.
+  /// Shared with the instances created with [getConfiguredInstance].
+  ///
   /// {@macro en_logger}
   factory EnLogger({
     List<EnLoggerHandler>? handlers,
@@ -138,6 +143,7 @@ class EnLogger {
     bool? includeCallerInfo,
     EnLoggerErrorCallback? onError,
     EnLoggerEventIdGenerator eventIdGenerator = _uuidV4Generator,
+    EnLoggerConfig? config,
   }) {
     return EnLogger._(
       handlers: handlers
@@ -152,6 +158,7 @@ class EnLogger {
       sharedState: _EnLoggerSharedState(
         onError: onError,
         eventIdGenerator: eventIdGenerator,
+        config: config ?? const EnLoggerConfig(),
       ),
       includeCallerInfo: includeCallerInfo,
     );
@@ -204,6 +211,57 @@ class EnLogger {
   /// another logger holds them. See [_EnLoggerSharedState.lastWrites] for
   /// the writes of a handler.
   final Set<Future<void>> _pendingTasks;
+
+  /// The configuration in use: the last one passed to [applyConfig] or, before
+  /// that, to the constructor.
+  ///
+  /// By default it is `const EnLoggerConfig()`, which doesn't filter anything.
+  ///
+  /// It is the same for this logger and for all those related to it through
+  /// [getConfiguredInstance].
+  EnLoggerConfig get config => _sharedState.config;
+
+  /// Replaces the whole [config]: values of the previous one are not kept.
+  ///
+  /// It applies to this logger and to all those related to it through
+  /// [getConfiguredInstance]: its parent and the instances already created or
+  /// created later. It can be called on any of them.
+  ///
+  /// The new configuration is used from the next log. Logs already accepted
+  /// are still written, even by a handler that is now turned off. A handler
+  /// turned off is still closed by [close].
+  ///
+  /// For each handler the configuration is checked before
+  /// [EnLoggerHandler.can]. If it excludes all the handlers, lazy messages are
+  /// not evaluated.
+  ///
+  /// ## Example:
+  /// ```dart
+  /// final logger = EnLogger(
+  ///   handlers: [
+  ///     PrintLogHandler(handlerId: 'console'),
+  ///     SentryHandler(handlerId: 'sentry'),
+  ///   ],
+  /// );
+  ///
+  /// // read from a file, a remote configuration, ...
+  /// const source = '''
+  /// {
+  ///   "minSeverity": "warning",
+  ///   "handlers": {
+  ///     "console": { "minSeverity": "debug" },
+  ///     "sentry": { "enabled": false }
+  ///   }
+  /// }
+  /// ''';
+  ///
+  /// final json = jsonDecode(source) as Map<String, Object?>;
+  /// logger.applyConfig(EnLoggerConfig.fromJson(json));
+  /// ```
+  // ignore: use_setters_to_change_properties, it affects the whole family
+  void applyConfig(EnLoggerConfig config) {
+    _sharedState.config = config;
+  }
 
   /// Adds a new [handler] to process log messages.
   ///
@@ -1046,10 +1104,11 @@ class EnLogger {
 
     final handlersToWrite = _handlers.where((h) {
       try {
-        return h.can(
-          severity: data.severity,
-          prefix: data.prefix ?? _prefix,
-        );
+        return _isAllowedByConfig(h, data.severity) &&
+            h.can(
+              severity: data.severity,
+              prefix: data.prefix ?? _prefix,
+            );
       } catch (error, stackTrace) {
         _reportError(error, stackTrace, h);
         return false;
@@ -1112,6 +1171,18 @@ class EnLogger {
     currentTask.whenComplete(() => _pendingTasks.remove(currentTask)).ignore();
   }
 
+  /// Whether [config] lets [handler] write a log with this [severity].
+  ///
+  /// The two values are resolved separately: a handler can override only one.
+  bool _isAllowedByConfig(EnLoggerHandler handler, Severity severity) {
+    final handlerConfig = config.handlers[handler.handlerId];
+    final enabled = handlerConfig?.enabled ?? config.enabled;
+    final minSeverity = handlerConfig?.minSeverity ?? config.minSeverity;
+
+    return enabled &&
+        (minSeverity == null || severity.level <= minSeverity.level);
+  }
+
   /// Resolves the lazy message and data, and creates the entry to write.
   ///
   /// Never completes with an error, which would break the queues of the
@@ -1170,11 +1241,18 @@ class EnLogger {
 }
 
 class _EnLoggerSharedState {
-  _EnLoggerSharedState({required this.eventIdGenerator, this.onError});
+  _EnLoggerSharedState({
+    required this.eventIdGenerator,
+    required this.config,
+    this.onError,
+  });
 
   final EnLoggerErrorCallback? onError;
 
   final EnLoggerEventIdGenerator eventIdGenerator;
+
+  /// The configuration in use, replaced by [EnLogger.applyConfig].
+  EnLoggerConfig config;
 
   /// Whether [eventIdGenerator], or [onError] for its error, is running.
   bool generatingEventId = false;

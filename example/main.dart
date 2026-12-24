@@ -11,16 +11,17 @@ void main(List<String> args) async {
   // final sentry = await SentryHandler.init();
 
   // default handler configured
-  final devLogHandler = DevLogHandler()
+  // the handlerId is used to configure the handler at runtime
+  final devLogHandler = DevLogHandler(handlerId: 'dev')
     ..configure({
       Severity.notice: const DevLogColor.green(),
     });
 
   // a print-based handler, useful for CLI tools, scripts, and tests
-  final printLogHandler = PrintLogHandler();
+  final printLogHandler = PrintLogHandler(handlerId: 'print');
 
   // one JSON object per line
-  final jsonLogHandler = JsonLogHandler();
+  final jsonLogHandler = JsonLogHandler(handlerId: 'json');
 
   // keeps the latest logs in memory
   final memoryLogHandler = MemoryLogHandler(capacity: 100);
@@ -29,6 +30,8 @@ void main(List<String> args) async {
   final logger = EnLogger(
     zoneContextKeys: {#userId},
     includeCallerInfo: true,
+    // by default the ids are UUIDs (version 4)
+    eventIdGenerator: SessionEventIdGenerator('session-42'),
     defaultPrefixFormat: const PrefixFormat(
       startFormat: '[',
       endFormat: ']',
@@ -36,7 +39,7 @@ void main(List<String> args) async {
   )
     ..addHandlers([
       // sentry,
-      VerbosePrintHandler(),
+      VerbosePrintHandler(handlerId: 'verbose'),
       devLogHandler,
       printLogHandler,
       jsonLogHandler,
@@ -90,6 +93,27 @@ void main(List<String> args) async {
       return 'heavy computation';
     });
 
+  // replace the configuration while the app is running: it can be read from
+  // a file, a remote configuration, ...
+  const source = '''
+{
+  "minSeverity": "warning",
+  "handlers": {
+    "print": { "minSeverity": "debug" },
+    "verbose": { "enabled": false },
+    "json": { "enabled": false }
+  }
+}
+''';
+  logger
+    ..applyConfig(
+      EnLoggerConfig.fromJson(jsonDecode(source) as Map<String, Object?>),
+    )
+    // only the print handler writes it
+    ..debug('a debug message after the new configuration')
+    // verbose and json handlers are turned off
+    ..warning('a warning after the new configuration');
+
   // close the logger
   // wait for all pending logs to be written before closing the logger
   await logger.close();
@@ -102,6 +126,17 @@ void main(List<String> args) async {
   // entries are still available after close
   print('${memoryLogHandler.entries.length} logs in memory');
   print(jsonEncode(memoryLogHandler.entries.first.toJson()));
+}
+
+/// Ids made of a session id and a counter.
+class SessionEventIdGenerator implements EnLoggerEventIdGenerator {
+  SessionEventIdGenerator(this.sessionId);
+
+  final String sessionId;
+  int _count = 0;
+
+  @override
+  String generate() => '$sessionId-${_count++}';
 }
 
 /// Collects the messages and prints them all when the logger closes.
@@ -146,6 +181,8 @@ class SentryHandler extends EnLoggerHandler {
 
 /// Prints every value of the entry as indented JSON.
 class VerbosePrintHandler extends EnLoggerHandler {
+  VerbosePrintHandler({super.handlerId});
+
   @override
   void write(EnLoggerEntry entry) {
     print(const JsonEncoder.withIndent('  ').convert(entry.toJson()));

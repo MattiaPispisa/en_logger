@@ -5,6 +5,9 @@ import 'package:en_logger/src/isolate/isolate_name.dart';
 
 part '_helper.dart';
 
+/// Default generator of [EnLogger].
+const _uuidV4Generator = EnLoggerUuidV4Generator();
+
 /// An async closure that returns a value of type [T].
 /// Used for lazy evaluation in [EnLogger] "lazy" methods.
 typedef EnLoggerLazyProvider<T> = FutureOr<T> Function();
@@ -17,12 +20,8 @@ typedef EnLoggerLazyDataProvider = EnLoggerLazyProvider<List<EnLoggerData>>;
 
 /// Callback invoked when an error occurs while processing a log.
 ///
-/// [handler] is the [EnLoggerHandler] that failed,
-/// `null` if the error occurred while resolving a lazy message or data, or
-/// while converting a tag to a string: in these cases the log is not written.
-///
-/// [handler] is also `null` if the [EnLoggerEventIdGenerator] failed, but in
-/// this case the log is written, with a UUID v4 as its id.
+/// [handler] is the [EnLoggerHandler] that failed, `null` if the error doesn't
+/// come from a handler (e.g. a custom [EnLoggerEventIdGenerator] fails).
 typedef EnLoggerErrorCallback = void Function(
   Object error,
   StackTrace stackTrace,
@@ -111,23 +110,24 @@ class EnLogger {
   /// [includeCallerInfo] - If `true` `callerInfo` will be calculated
   /// and provided to handlers (not available on Web)
   ///
-  /// [onError] - Optional callback invoked when a handler or a lazy
-  /// provider throws. Errors never interrupt the logger: a failing handler
+  /// [onError] - Optional callback invoked when an error occurs while
+  /// processing a log. Errors never interrupt the logger: a failing handler
   /// doesn't prevent the other handlers, nor the following logs, from being
   /// written. If not provided, errors are ignored.
-  /// The handler it receives is `null` if the error comes from a lazy provider
-  /// or from converting a tag to a string: that log is not written.
-  /// It is also `null` if the error comes from [eventIdGenerator], but in this
-  /// case the log is written.
+  /// The handler it receives is `null` if the error doesn't come from a handler
+  /// (e.g. a custom [eventIdGenerator] fails).
   /// Shared with the instances created with [getConfiguredInstance].
   ///
-  /// [eventIdGenerator] - Optional generator of [EnLoggerEntry.eventId],
-  /// [EnLoggerUuidV4Generator] by default.
+  /// [eventIdGenerator] - Generator of [EnLoggerEntry.eventId],
+  /// [EnLoggerUuidV4Generator] if not provided.
   /// [EnLoggerEventIdGenerator.generate] is called synchronously for each
   /// written log, and the ids it returns must be unique.
-  /// If it throws, [onError] receives the error and the log is written with a
-  /// UUID v4. A log written by the generator itself, or by [onError] while it
-  /// receives that error, has a UUID v4 too.
+  /// If it throws, [onError] receives the error and the log is not written.
+  /// Provide [onError] together with a custom generator, or these logs are lost
+  /// silently. If you need a fallback id, handle it inside the generator.
+  /// The generator, and [onError] while it receives that error, can't write
+  /// logs with this logger or its instances: they are ignored, to avoid an
+  /// infinite recursion.
   /// Shared with the instances created with [getConfiguredInstance].
   ///
   /// [config] - Optional initial configuration, which turns the handlers on or
@@ -142,7 +142,7 @@ class EnLogger {
     Set<Object>? zoneContextKeys,
     bool? includeCallerInfo,
     EnLoggerErrorCallback? onError,
-    EnLoggerEventIdGenerator? eventIdGenerator,
+    EnLoggerEventIdGenerator eventIdGenerator = _uuidV4Generator,
     EnLoggerConfig? config,
   }) {
     return EnLogger._(
@@ -157,7 +157,7 @@ class EnLogger {
       zoneContextKeys: zoneContextKeys,
       sharedState: _EnLoggerSharedState(
         onError: onError,
-        eventIdGenerator: eventIdGenerator ?? _uuidV4Generator,
+        eventIdGenerator: eventIdGenerator,
         config: config ?? const EnLoggerConfig(),
       ),
       includeCallerInfo: includeCallerInfo,
@@ -184,9 +184,6 @@ class EnLogger {
   }
 
   static int _sequenceNumber = 0;
-
-  /// Default generator, and fallback when the provided one can't be used.
-  static const _uuidV4Generator = EnLoggerUuidV4Generator();
 
   final _EnLoggerSharedState _sharedState;
   final List<EnLoggerHandler> _handlers;
@@ -1131,9 +1128,22 @@ class EnLogger {
     }
     tags.addAll(data.tags ?? {});
 
-    // before the timestamp and the sequence number: the generator may write
-    // a log, which comes first
-    final eventId = _generateEventId();
+    // The generator, or `onError` for its error, is writing this log: calling
+    // the generator again could cause an infinite recursion.
+    if (_sharedState.generatingEventId) {
+      return;
+    }
+
+    final String eventId;
+    _sharedState.generatingEventId = true;
+    try {
+      eventId = _sharedState.eventIdGenerator.generate();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace, null);
+      return;
+    } finally {
+      _sharedState.generatingEventId = false;
+    }
 
     final richData = data.toData(
       timestamp: DateTime.now(),
@@ -1171,26 +1181,6 @@ class EnLogger {
 
     return enabled &&
         (minSeverity == null || severity.level <= minSeverity.level);
-  }
-
-  /// Never throws: if the generator fails, the id is a UUID v4.
-  ///
-  /// The generator and `onError` run synchronously and may write a log: that
-  /// log doesn't call the generator again, to avoid an infinite recursion.
-  String _generateEventId() {
-    if (_sharedState.generatingEventId) {
-      return _uuidV4Generator.generate();
-    }
-
-    _sharedState.generatingEventId = true;
-    try {
-      return _sharedState.eventIdGenerator.generate();
-    } catch (error, stackTrace) {
-      _reportError(error, stackTrace, null);
-      return _uuidV4Generator.generate();
-    } finally {
-      _sharedState.generatingEventId = false;
-    }
   }
 
   /// Resolves the lazy message and data, and creates the entry to write.

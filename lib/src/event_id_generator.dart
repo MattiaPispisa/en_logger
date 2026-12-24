@@ -34,6 +34,9 @@ abstract interface class EnLoggerEventIdGenerator {
   ///
   /// Called synchronously for each written log: it should be fast, and each
   /// id must be unique.
+  ///
+  /// If it throws, the log is not written and the error is reported to the
+  /// `onError` callback of the logger.
   String generate();
 }
 

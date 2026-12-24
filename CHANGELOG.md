@@ -2,7 +2,7 @@
 
 ### Added
 
-- `EnLogger(eventIdGenerator: ...)`: custom `eventId` generator, through the `EnLoggerEventIdGenerator` interface. `EnLoggerUuidV4Generator` is the default, and the fallback when the generator throws.
+- `EnLogger(eventIdGenerator: ...)`: custom `eventId` generator, through the `EnLoggerEventIdGenerator` interface. `EnLoggerUuidV4Generator` is the default. If the generator throws, the error is reported to `onError` and the log is not written.
 - `EnLoggerConfig` and `EnLogger.applyConfig`: turn the logs on or off and set their minimum severity at runtime, for all the handlers or for a single one. It can be read from JSON with `EnLoggerConfig.fromJson`.
 - `EnLoggerHandler.handlerId`: id used by the configuration to refer to a handler. Classes that `implements EnLoggerHandler` by hand, instead of extending it, need to add `handlerId`.
 

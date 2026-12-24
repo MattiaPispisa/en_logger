@@ -199,7 +199,9 @@ final logger = EnLogger(
 
 `generate` is called synchronously once for each written log, so it should be fast, and each id must be unique. The generator is shared with the instances created with `getConfiguredInstance()`.
 
-If `generate` throws, the error is reported to `onError` and the log is written with a UUID v4. A log written by the generator itself, or by `onError` while it receives that error, has a UUID v4 too.
+If `generate` throws, the error is reported to `onError` and the log is not written: an id of another kind could be rejected by whoever receives it (e.g. a database that accepts only UUID v7). Provide `onError` together with a custom generator, or these logs are lost silently. If you need a fallback id, handle it inside the generator.
+
+The generator, and `onError` while it receives that error, can't write logs with the same logger or its instances: they are ignored, to avoid an infinite recursion.
 
 ### Handler queues
 
@@ -285,7 +287,7 @@ logger.applyConfig(
 
 A failing handler never stops the logger: if a handler (or a lazy message/data provider) throws, the other handlers still write the log, and the following logs are written as usual.
 
-Use `onError` to be notified of these errors (`handler` is `null` when a lazy provider or the [event id generator](#event-id) failed, or when a tag can't be converted):
+Use `onError` to be notified of these errors (`handler` is `null` if the error doesn't come from a handler, e.g. a custom [event id generator](#event-id) fails):
 
 ```dart
 final logger = EnLogger(
@@ -294,8 +296,6 @@ final logger = EnLogger(
   },
 );
 ```
-
-If the event id generator throws, the log is still written, with a UUID v4 as its id.
 
 If the `toString()` of a tag throws, the error is reported to `onError` once, with a `null` `handler`. That log is not written by any handler. The following logs are written as usual.
 

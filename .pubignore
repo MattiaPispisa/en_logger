@@ -1,0 +1,13 @@
+# In this folder pub reads this file instead of .gitignore:
+# keep the entries of .gitignore here too.
+.dart_tool/
+.packages
+build/
+pubspec.lock
+.fvm/
+/coverage
+
+# Instructions for Claude Code, not part of the package
+/CLAUDE.md
+/CLAUDE.local.md
+/.claude/

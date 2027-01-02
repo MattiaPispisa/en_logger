@@ -9,3 +9,7 @@ pubspec.lock
 # FVM Version Cache
 .fvm/
 /coverage
+
+.claude/
+CLAUDE.md
+CLAUDE.local.md

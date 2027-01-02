@@ -1,3 +1,10 @@
+## [3.2.0] - 2027-01-02
+
+### Added
+
+- `EnLogger(tagsProvider: ...)`: tags read from the current state of the app, such as the current screen, the session or the active trace. The provider is called synchronously in the log call, once for each written log, and is shared with the instances created with `getConfiguredInstance`. On equal keys the `tags` of the logging method win, then the `Zone`, then the provider; `null` values of the provider are ignored. If the provider throws, the error is reported to `onError` and the log is written without its tags. If the `toString()` of a value it returned throws, the log is not written.
+- `EnLoggerTagsProvider`: the type of the provider.
+
 ## [3.1.0] - 2026-12-24
 
 ### Added

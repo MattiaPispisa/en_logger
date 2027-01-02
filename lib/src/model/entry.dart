@@ -58,6 +58,10 @@ final class EnLoggerEntry {
   final String eventId;
 
   /// Additional tags attached to the log message. Empty if there are none.
+  ///
+  /// {@macro en_logger_tags_merge}
+  ///
+  /// {@macro en_logger_tags_values}
   final Map<String, dynamic> tags;
 
   /// A globally incrementing counter starting from 0.
@@ -83,8 +87,14 @@ final class EnLoggerEntry {
   /// `null` on platforms without isolates (e.g. Web).
   final String? isolateName;
 
-  /// The location in the source code where the log was emitted.
-  /// `null` if not available.
+  /// The location in the source code where the log was emitted, e.g.
+  /// `AuthRepository.login (/lib/auth_repository.dart:142:5)`.
+  ///
+  /// {@template en_logger_caller_info}
+  /// It is read from the current stack trace, which is an expensive operation.
+  /// It relies on the format of the Dart VM: it is always `null` on Web.
+  /// {@endtemplate}
+  /// `null` if `includeCallerInfo` is not enabled in [EnLogger].
   final String? callerInfo;
 
   /// Converts the entry to a map that `jsonEncode` accepts.

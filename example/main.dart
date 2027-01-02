@@ -26,10 +26,15 @@ void main(List<String> args) async {
   // keeps the latest logs in memory
   final memoryLogHandler = MemoryLogHandler(capacity: 100);
 
+  // the state of the app, e.g. updated by the navigation
+  var currentScreen = 'home';
+
   // an enLogger with a default prefix format
   final logger = EnLogger(
     zoneContextKeys: {#userId},
     includeCallerInfo: true,
+    // called for each written log
+    tagsProvider: () => {'screen': currentScreen},
     // by default the ids are UUIDs (version 4)
     eventIdGenerator: SessionEventIdGenerator('session-42'),
     defaultPrefixFormat: const PrefixFormat(
@@ -61,6 +66,10 @@ void main(List<String> args) async {
         ),
       ],
     );
+
+  // the tags of the next logs have the new screen
+  currentScreen = 'cart';
+  logger.info('item added to the cart');
 
   runZoned(
     () {

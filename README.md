@@ -14,23 +14,16 @@ Instead of restricting you to the standard debug console, `EnLogger` acts as a c
 
 **Key Features:**
 
-* **Plug-and-Play Architecture:** **Log once, write anywhere**. You can easily implement custom handlers based on your specific requirements:
-  * *Need local persistence?* Implement a handler that writes logs to a local file.
-  * *Need remote crash reporting?* Create a handler that pipes messages directly to Sentry, Crashlytics, or Datadog.
-* **Lazy Evaluation:** Boost your app's performance with "lazy" logging. Wrap expensive string interpolations or data serializations in closures; if the log level is disabled, the computation is completely skipped (see the [Lazy messages](#lazy-messages) section for details).
-* **Zone:** Automatically extract contextual data (tags) from `Zone.current` and attach them to every log event.
-* **Tags from the app state:** `tagsProvider` adds the current screen, the session or the active trace to every log (see [Tags & Zones](#tags--zones) and [Tracing](#tracing)).
-* **Caller info** Indicates the exact location in your source code where the log was emitted
-* **Syslog Standards:** All log operations strictly adhere to the standard syslog severity levels (Emergency, Alert, Critical, Error, Warning, Notice, Info, Debug).
-* **Web support:** Works on every Dart platform, Web included (`isolateName` and `callerInfo` are `null` on Web, and colors are disabled by default).
-* **Ready-to-use Console Logger:** Get started immediately with the included `DevLogHandler`, which outputs beautifully colored and formatted messages straight to your developer console.
-* **Structured JSON logs:** `JsonLogHandler` writes each log as one JSON object per line.
-* **In-memory logs:** `MemoryLogHandler` keeps the latest logs, ready to be read in tests and bug reports.
-* **Custom event ids:** Every log has a unique id, a UUID v4 by default or one from your own generator (see [Event id](#event-id)).
-* **Independent handler queues:** A slow handler delays only its own logs (see [Handler queues](#handler-queues)).
-* **Runtime configuration:** Turn handlers on or off and change their minimum severity while the app is running, also from JSON (see [Runtime configuration](#runtime-configuration)).
+* **Log once, write anywhere:** each log reaches all your handlers. Use the included ones or [write your own](#customhandler) for files, Sentry, Datadog...
+* **Ready-to-use handlers:** colored [console](#devloghandler), [print](#printloghandler), [JSON](#jsonloghandler) and [in-memory](#memoryloghandler).
+* **[Lazy messages](#lazy-messages):** expensive messages are not computed if no handler writes them.
+* **[Tags & Zones](#tags--zones):** context added to every log from the `Zone` or from the app state, [trace ids](#tracing) included.
+* **[Runtime configuration](#runtime-configuration):** change handlers and severities while the app is running, also from JSON.
+* **[Independent queues](#handler-queues):** a slow handler delays only its own logs.
+* **Syslog severities:** Emergency, Alert, Critical, Error, Warning, Notice, Info, Debug.
+* **Every platform**, Web included, with no dependencies.
 
-To see these features in action, check out the [example project](./example/main.dart).
+This page shows the main points. All the rules are in the [API documentation][docs], and a complete program is in the [example](./example/main.dart).
 
 - [En Logger](#en-logger)
   - [Installation](#installation)
@@ -54,6 +47,7 @@ To see these features in action, check out the [example project](./example/main.
     - [MemoryLogHandler](#memoryloghandler)
     - [CustomHandler](#customhandler)
 
+---
 
 ## Installation
 
@@ -62,140 +56,115 @@ dependencies:
   en_logger:
 ```
 
+---
+
 ## Configuration
 
 ### Fast setup
 
-- Create en `EnLogger` instance: `final logger = EnLogger()`
-- Add handlers to your logger: `logger.addHandler(DevLogHandler())`
-- Write log: `logger.debug('Arrived here');`, `logger.error('Error deserializing data')`
+```dart
+final logger = EnLogger()..addHandler(DevLogHandler());
+
+logger.debug('Arrived here');
+logger.error('Error deserializing data');
+```
+
+---
 
 ### Prefix
 
-Logs can have a prefix. A style can be applied to this prefix.
+Logs can have a prefix, with its own style.
 
 ```dart
-final logger = EnLogger(defaultPrefixFormat: PrefixFormat(
+final logger = EnLogger(
+  defaultPrefixFormat: const PrefixFormat(
     startFormat: '[',
     endFormat: ']',
     style: PrefixStyle.uppercaseSnakeCase,
-  ))
-  ..addHandler(DevLogHandler())
-  ..debug('get data',prefix: "API repository")
+  ),
+)..addHandler(PrintLogHandler());
 
-  // output --> '[API_REPOSITORY] get data'
+logger.debug('get data', prefix: 'Auth repository');
+// [AUTH_REPOSITORY] get data
 ```
+
+---
 
 ### Data
 
-Messages can include attachments such as serialized data, file contents, and more.
+Attach serialized data, file contents and more to a log.
 
 ```dart
-// error with data
 logger.error(
-  "error",
+  'error',
   data: [
     EnLoggerData(
-      name: "response",
-      content: jsonEncode("BE data"),
-      description: "serialized BE response",
+      name: 'response',
+      content: jsonEncode('BE data'),
+      description: 'serialized BE response',
     ),
   ],
 );
 ```
 
+---
+
 ### Instances
 
-To avoid having to rewrite the prefix each time, you can create instances based on `EnLogger`. For instance, if you have a specific scope (like the API repository), you can instantiate a `EnLogger` with the prefix "API repository," and this prefix will be included in every log unless you explicitly override it.
+Create an instance for a scope, such as a repository, to avoid repeating its prefix.
 
 ```dart
-final instLogger = logger.getConfiguredInstance(prefix: 'API Repository');
-instLogger.debug('a debug message'); // [API Repository] a debug message
-instLogger.error(
-  'error',
-  prefix: 'Custom prefix',
-); // [Custom prefix] a debug message
+final apiLogger = logger.getConfiguredInstance(prefix: 'API Repository');
+
+apiLogger.debug('a message'); // prefix: API Repository
+apiLogger.debug('a message', prefix: 'Custom'); // prefix: Custom
 ```
+
+---
 
 ### Lazy messages
 
-Lazy messages are not evaluated unless at least one handler is going to write them.
-Use them to avoid expensive computations when a log level is disabled (e.g. in production, where debug is often turned off).
-
-The message closure is only called when, for at least one handler, the [active configuration](#runtime-configuration) allows the log and `can` returns `true`.
+The closure runs only if at least one handler writes the log. It can be asynchronous.
 
 ```dart
-logger.lazyDebug(() => 'a lazy debug message');
-// The closure is not run if debug is disabled for every handler,
-// by the configuration or by `can`
+logger.lazyDebug(() => 'an expensive message');
 ```
 
-By default the configuration filters nothing and `can` returns `true`, so all log levels are written.
-
-The message callbacks (e.g. the closure passed to `lazyDebug`) may be asynchronous. Handle exceptions inside the callback, otherwise they are ignored.
+---
 
 ### Tags & Zones
-EnLogger can automatically extract contextual data (tags) from Dart's [Zone.current] and attach them to every log event.
-By providing `zoneContextKeys` to the constructor, the logger will capture only the specified keys from the current execution zone.
 
-State that doesn't belong to a zone, such as the current screen, can be read with `tagsProvider`, a function that returns the tags to add.
+Tags are the context of a log. They come from three sources:
 
-Additionally, every logging method accepts its own `tags` parameter. The handlers will receive a single, merged, and sanitized map containing the tags of all these sources.
+* **provider:** `tagsProvider`, the current state of the app (screen, session);
+* **zone:** `zoneContextKeys`, the operation that is running (request id, user);
+* **entry:** `tags` of the logging method, this log only.
+
+On equal keys: `provider < zone < entry`.
 
 ```dart
 var currentScreen = 'home'; // the state of your app
 
 final logger = EnLogger(
   handlers: [JsonLogHandler()],
-  zoneContextKeys: {#userId},
   tagsProvider: () => {'screen': currentScreen},
+  zoneContextKeys: {#userId},
 );
 
 runZoned(
-  () {
-    // tags: screen: home, userId: 123, custom_key: custom_value
-    logger.debug(
-      'a debug message',
-      prefix: 'API Repository',
-      tags: {'custom_key': 'custom_value'},
-    );
-  },
-  zoneValues: {
-    #userId: 123,
-    #tenantId: 'abc', // not in zoneContextKeys: ignored
-  },
+  () => logger.debug('a message', tags: {'key': 'value'}),
+  zoneValues: {#userId: 123},
 );
-
-currentScreen = 'cart';
-logger.debug('another message'); // tags: screen: cart
+// tags: screen: home, userId: 123, key: value
 ```
 
-| The value belongs to... | Use |
-| --- | --- |
-| a single log | `tags` of the logging method |
-| an operation wrapped in a function (request id, user) | `zoneContextKeys` + `runZoned` |
-| the current state of the app (current screen, session) | `tagsProvider` |
+See [`EnLoggerTagsProvider`][tags_docs] for all the rules.
 
-If the same key is in more than one source, the most specific one wins:
-
-1. `tags` of the logging method: this log;
-2. `zoneContextKeys`: the operation that is running, read from the `Zone`;
-3. `tagsProvider`: the current state of the app.
-
-A `null` value from the `Zone` or from `tagsProvider` is ignored, so it never hides the value of another source. A `null` passed to the logging method is kept, and replaces the value of the other sources.
-
-About `tagsProvider`:
-
-* It is synchronous and is called in the log call, once for each written log, so it must be fast. It is not called if no handler writes the log.
-* It is shared with the instances created with `getConfiguredInstance()`.
-* Return strings, numbers or booleans that are already computed, e.g. `span.traceId` and not `span`: other objects are converted with `toString()` later, so the log may contain a newer state of the object.
-* To use several sources, join them with the spread operator: `() => {...sessionTags(), ...tracingTags()}`.
+---
 
 ### Tracing
 
-To correlate logs with traces, add the ids as tags. `en_logger` doesn't generate ids and has no dedicated fields for them: they come from your tracing SDK or from your code, and you choose the tag names (`trace_id` and `span_id` here).
-
-**Your app opens the operation.** Put the ids in the `Zone`:
+Trace ids are tags: they come from your tracing SDK or from your code. Put them in the `Zone` where the operation starts:
 
 ```dart
 final logger = EnLogger(
@@ -209,74 +178,37 @@ await runZoned(
 );
 ```
 
-**Your SDK exposes the active span synchronously.** Read it with `tagsProvider`:
+If your SDK exposes the active span, read it with a `tagsProvider` instead. See [`EnLoggerTagsProvider`][tags_docs] for the details and for Sentry.
 
-```dart
-final logger = EnLogger(
-  handlers: [JsonLogHandler()],
-  tagsProvider: () {
-    // `activeSpan()` is a placeholder for the call of your tracing SDK
-    final span = activeSpan();
-    return {'trace_id': span?.traceId, 'span_id': span?.spanId};
-  },
-);
-```
-
-Use one of the two for each key: the `Zone` wins over `tagsProvider`. If both set `span_id`, an inner span opened by a library, which only the provider can see, stays hidden by the value in the `Zone`.
-
-**Sentry.** In [`sentry`](https://pub.dev/packages/sentry) 10.10.0, with the default `stream` trace lifecycle, there is no public API to read the active span: the span of `Sentry.startSpan` is in the `Zone` under a private key (`Sentry.getSpan()` returns `null` there), and the navigation and tap spans are global state. For your own operations, copy the ids into the `Zone` inside the callback of `Sentry.startSpan`, with the `zoneContextKeys` shown above:
-
-```dart
-await Sentry.startSpan(
-  'create order',
-  (span) => runZoned(
-    () => orderService.create(id),
-    zoneValues: {
-      'trace_id': span.traceId.toString(),
-      'span_id': span.spanId.toString(),
-    },
-  ),
-);
-```
-
-The ids are those of the span received by the callback: a span opened inside it doesn't change them. If Sentry doesn't record the span (e.g. tracing is not enabled), the ids are all zeros.
-
-> **Warning:** a handler must not read the active span in `write`, use `entry.tags` instead. `write` runs after the log call, when the span may be closed or another one may be active. This also applies to SDK calls that read it on their own: if a handler calls `Sentry.logger.info` and the span closes right after the log call, the log reaches Sentry without its `span_id`.
+---
 
 ### Caller info
-`callerInfo` captures the exact location in your source code where a log was emitted. It provides the function name, file path, and line number (e.g., `AuthRepository.login (/lib/auth_repository.dart:142:5)`). 
 
-While an error `stackTrace` shows you where an exception *crashed*, `callerInfo` pinpoints exactly where you *wrote* the log statement.
-
-Because extracting stack traces is a CPU-intensive operation, this feature is disabled by default. You can explicitly enable it when initializing `EnLogger`:
+`callerInfo` is the place in your code where the log was written, e.g. `AuthRepository.login (/lib/auth_repository.dart:142:5)`. It is expensive, so it is disabled by default. Not available on Web.
 
 ```dart
 final logger = EnLogger(includeCallerInfo: true);
 ```
 
-> `callerInfo` relies on the Dart VM stack trace format, so it is not available on Web (it is always `null`).
+---
 
 ### Event id
 
-Every log has an `eventId`, a UUID v4 by default. To use your own ids, pass an `EnLoggerEventIdGenerator` to the logger, as shown in the [example](./example/main.dart).
+Every log has an `eventId`, a UUID v4 by default. Pass an [`EnLoggerEventIdGenerator`][event_id_docs] as `eventIdGenerator` to use your own ids.
+
+---
 
 ### Handler queues
 
-Each handler has its own write queue:
+Each handler writes its logs one at a time, in order, without waiting for the other handlers. There is no order between different handlers: `sortedBySequenceNumber()` restores it.
 
-* A handler receives its logs in order (FIFO), and the next `write` starts only when the previous one is completed.
-* A slow handler delays only its own logs. The other handlers don't wait for it.
-* There is no guaranteed order between different handlers. Use `sortedBySequenceNumber()` on a collection of `EnLoggerEntry` to reorder the logs.
-* A lazy message or data provider is evaluated once per log, and its result is shared by all the handlers. A slow provider delays only the handlers that receive that log, so the providers of different logs can be running at the same time.
-* `close()` waits for the pending logs of all the handlers.
+See [`EnLoggerHandler.write`][write_docs] for all the rules.
 
-The logs waiting for a slow handler stay in memory until it writes them.
-
-A logger and the instances created from it with `getConfiguredInstance()` share the queue of a handler. Loggers created separately don't coordinate: if they share a handler, their writes to it can be in progress at the same time.
+---
 
 ### Runtime configuration
 
-Choose what to log with an injectable configuration, for all the handlers or for a single one. It can be replaced while the app is running:
+Choose what to log, for all the handlers or for a single one, and change it while the app is running.
 
 ```dart
 final logger = EnLogger(
@@ -294,13 +226,13 @@ final logger = EnLogger(
 logger.applyConfig(EnLoggerConfig.fromJson(json));
 ```
 
-The JSON format and all the rules are described in the documentation of [`EnLoggerConfig`](./lib/src/model/config.dart).
+See [`EnLoggerConfig`][config_docs] for the JSON format.
+
+---
 
 ### Error handling
 
-A failing handler never stops the logger: if a handler (or a lazy message/data provider) throws, the other handlers still write the log, and the following logs are written as usual.
-
-Use `onError` to be notified of these errors (`handler` is `null` if the error doesn't come from a handler, e.g. a custom [event id generator](#event-id) fails):
+A failing handler never stops the logger nor the other handlers. Use `onError` to be notified: `handler` is `null` if the error doesn't come from a handler.
 
 ```dart
 final logger = EnLogger(
@@ -310,98 +242,48 @@ final logger = EnLogger(
 );
 ```
 
-If the `toString()` of a tag throws, the error is reported to `onError` once, with a `null` `handler`. That log is not written by any handler. The following logs are written as usual.
-
-For [`tagsProvider`](#tags--zones) there are two cases:
-
-* The provider throws: the error is reported to `onError`, with a `null` `handler`, and the log is written without any of the provider's tags.
-* The `toString()` of a value it returned throws: as for any other tag, the log is not written.
-
-Return strings, numbers or booleans.
-
-If the provider, or `onError` while it receives the provider's error, writes a log, that log is written without the provider's tags, to avoid an infinite recursion. This has two limits:
-
-* It covers only logs written synchronously: an `onError` that logs after an `await` is not protected.
-* It doesn't cover an `onError` that logs when the `toString()` of a returned value fails: if that `toString()` always fails, the loop never ends.
+---
 
 ### Closing the logger
 
-When you are done using an `EnLogger` instance, you should clean up its resources. `EnLogger` provides a graceful shutdown mechanism that safely stops accepting new logs and **waits for any pending asynchronous writes or lazy evaluations to finish** before clearing its handlers, ensuring no data is lost.
-
-You can trigger this shutdown using two methods depending on your architectural needs:
-
-* **`close()`**: The preferred, asynchronous method. You can `await` it to guarantee all pending logs have been fully processed and written before proceeding.
-* **`dispose()`**: A synchronous wrapper around `close()`. It immediately marks the logger as closed and handles the graceful shutdown in the background (fire-and-forget).
-
-*Note: Both methods are safe to call multiple times (idempotent: a repeated `close()` returns the same future as the first one) and automatically cascade the shutdown to any child instances created via `getConfiguredInstance()`.*
-
 ```dart
-// Asynchronous (Graceful Shutdown)
-await logger.close();
-
-// Synchronous (e.g., inside Flutter lifecycle)
-@override
-void dispose() {
-  logger.dispose();
-  super.dispose();
-}
+await logger.close(); // waits for the pending logs
+logger.dispose(); // the same, without waiting: e.g. in a Flutter `dispose`
 ```
 
-#### onClose
+Both also close the instances created with `getConfiguredInstance()`, and call `onClose()` on the handlers to release their resources.
 
-Override `onClose()` in a handler to release its resources (e.g. send the last batch, close a file). The default implementation does nothing.
+> **Warning:** `write`, `onClose()` and lazy closures must not await `close()`: it waits for them.
 
-* It runs after the pending writes to the handler are completed. `close()` waits for it, `dispose()` doesn't.
-* A logger and the instances created from it with `getConfiguredInstance()` can share a handler: the hook runs once, when the last open logger holding it closes. Closing a child never closes a handler its parent still holds, while a handler added only to a child is released when that child closes.
-* Loggers created separately don't know about each other: a handler shared by them gets one call from each, so the hook should be safe to run more than once.
-* Removing a handler (`removeHandler`, `removeHandlers`, `removeAllHandlers`) doesn't call the hook: whoever removes a handler releases it.
-* An error thrown by the hook is reported to `onError` together with the handler. The other handlers are still closed and `close()` completes normally.
+See [`close`][close_docs] and [`onClose`][on_close_docs] for all the rules.
 
-> **Warning:** `write`, `onClose()` and lazy providers must not await `close()` on any logger of the family (the logger, its parent and child instances): `close()` waits for them, so it could wait for itself. Calling it without awaiting is safe.
+---
 
 ### DevLogHandler
 
-A default Develop console log handler colored.
-There is a basic color setup that can be updated.
+Writes colored logs to the developer console.
 
 ```dart
-  final devLogHandler = DevLogHandler()
-    ..configure({Severity.notice: DevLogColor.green()});
-
+final devLogHandler = DevLogHandler()
+  ..configure({
+    Severity.notice: const DevLogColor.green(),
+    Severity.debug: const DevLogColor.custom(schema: '\x1B[31m'),
+  });
 ```
 
-You can also create custom colors.
+Colors are used only where they are supported. Set `useColors` to force them on or off.
 
-```dart
-DevLogColor.custom(schema: '\x1B[31m')
-```
-
-Colors are only emitted when the current environment is detected to
-support ANSI escape codes (based on `stdout.supportsAnsiEscapes`, `false`
-on Web). Use `useColors` to override this detection:
-
-```dart
-DevLogHandler(useColors: false) // never emit colors
-DevLogHandler(useColors: true) // always emit colors
-```
+---
 
 ### PrintLogHandler
 
-A console log handler that writes with `print` instead of `dart:developer`'s
-`log`. Useful in contexts where `developer.log` is not ideal, such as CLI
-tools, scripts, and tests.
+Like `DevLogHandler`, but it writes with `print`: useful in CLI tools, scripts and tests.
 
-It shares the same color system, `writeIfContains`/`writeIfNotContains`
-filters, and `useColors` override as `DevLogHandler`.
-
-```dart
-  final printLogHandler = PrintLogHandler()
-    ..configure({Severity.notice: DevLogColor.green()});
-```
+---
 
 ### JsonLogHandler
 
-Writes each log as one JSON object on one line, using `print`.
+Writes each log as one JSON object per line.
 
 ```dart
 final logger = EnLogger()..addHandler(JsonLogHandler());
@@ -412,104 +294,63 @@ logger.error('API call failed', prefix: 'API', tags: {'user': 'guest'});
 {"timestamp":"2026-12-23T10:15:30.123456Z","severity":"error","message":"API call failed","prefix":"API","tags":{"user":"guest"},"eventId":"3f2b8c1e-9a4d-4e7b-a1c2-5d6e7f8a9b0c","sequenceNumber":0,"isolateName":"main"}
 ```
 
-Fields without a value are left out, and the prefix is written as it is, without `prefixFormat`. All the keys are described in the documentation of [`EnLoggerEntry.toJson`](./lib/src/model/entry.dart).
+Use `JsonLogHandler.custom` to redirect the output. See [`EnLoggerEntry.toJson`][to_json_docs] for all the keys.
 
-Use `JsonLogHandler.custom` to redirect the output:
-
-```dart
-import 'dart:io';
-
-final handler = JsonLogHandler.custom(printCallback: stderr.writeln);
-```
+---
 
 ### MemoryLogHandler
 
-Keeps the last `capacity` logs (default `1000`) in memory, as the `EnLoggerEntry` objects received by `write`. When the capacity is exceeded the oldest entry is dropped. A capacity below 1 throws a `RangeError`.
-
-Logs are written asynchronously: read `entries` after `await logger.close()` (or once the event loop has run). Closing the logger doesn't empty the handler, while `clear()` does.
-
-In a test:
+Keeps the latest logs in memory, for tests and bug reports.
 
 ```dart
-final memory = MemoryLogHandler();
+final memory = MemoryLogHandler(capacity: 100);
 final logger = EnLogger()..addHandler(memory);
 
 logger.error('API call failed');
-await logger.close();
+await logger.close(); // logs are written asynchronously
 
 expect(memory.entries.single.message, 'API call failed');
 ```
 
-In a bug report, one JSON object per line:
-
-```dart
-final report = memory.entries
-    .map((entry) => jsonEncode(entry.toJson()))
-    .join('\n');
-```
+---
 
 ### CustomHandler
 
-1. Create a custom handler that extends `EnLoggerHandler`;
-
-2. Override `write` method with your custom write operation. It receives an `EnLoggerEntry` that holds every value of the log.
+Extend `EnLoggerHandler` and override `write`. The other members are optional.
 
 ```dart
 class FileHandler extends EnLoggerHandler {
+  // the id makes the handler configurable at runtime
+  FileHandler({super.handlerId});
+
+  // which logs to write, all by default
   @override
-  void write(EnLoggerEntry entry) {
-    _logToFile(entry.message);
-  }
+  bool can({required Severity severity, String? prefix}) =>
+      severity.atLeastError;
+
+  // the next log waits for this one
+  @override
+  Future<void> write(EnLoggerEntry entry) => _logToFile(entry.message);
+
+  // called when the logger closes
+  @override
+  Future<void> onClose() => _closeFile();
 }
 ```
 
-`write` returns `FutureOr<void>`, so it can be `void` or `Future<void>`. The logger waits for the returned `Future` before writing the next log to the same handler (see [Handler queues](#handler-queues)).
+The entry is read-only and shared by all the handlers. See [`EnLoggerHandler`][handler_docs] for all the rules, and the [example](./example/main.dart) for a Sentry handler.
 
-The same entry is passed to all the handlers, so it is read-only: `tags`, the lists inside them and `data` can't be modified. Copy them if you need to change them.
+---
 
-3. Override `can` method to filter logs to complete skip the log evaluation. It is called only for the logs allowed by the [configuration](#runtime-configuration).
-```dart
-@override
-bool can({required Severity severity, String? prefix}) {
-  if (isProduction) {
-    return severity.atLeastError; // only error and above are evaluated and written
-  }
-  return true; // every log is evaluated and written (default behavior)
-}
-```
-
-4. Override `onClose` to release resources when the logger closes, e.g. to send the last batch.
-```dart
-class BatchHandler extends EnLoggerHandler {
-  final List<String> _batch = [];
-
-  @override
-  Future<void> write(EnLoggerEntry entry) async {
-    _batch.add(entry.message);
-    if (_batch.length >= 50) {
-      await _flush();
-    }
-  }
-
-  @override
-  Future<void> onClose() => _flush();
-
-  Future<void> _flush() async {
-    if (_batch.isEmpty) {
-      return;
-    }
-    final batch = List.of(_batch);
-    _batch.clear();
-    await _sendLogs(batch); // your transport
-  }
-}
-```
-
-5. Accept `super.handlerId` in the constructor to make the handler [configurable](#runtime-configuration) by id.
-
-Some examples are shown in the [example](./example/main.dart) project.
-
-
+[docs]: https://pub.dev/documentation/en_logger/latest/
+[tags_docs]: https://pub.dev/documentation/en_logger/latest/en_logger/EnLoggerTagsProvider.html
+[event_id_docs]: https://pub.dev/documentation/en_logger/latest/en_logger/EnLoggerEventIdGenerator-class.html
+[write_docs]: https://pub.dev/documentation/en_logger/latest/en_logger/EnLoggerHandler/write.html
+[config_docs]: https://pub.dev/documentation/en_logger/latest/en_logger/EnLoggerConfig/EnLoggerConfig.fromJson.html
+[close_docs]: https://pub.dev/documentation/en_logger/latest/en_logger/EnLogger/close.html
+[on_close_docs]: https://pub.dev/documentation/en_logger/latest/en_logger/EnLoggerHandler/onClose.html
+[to_json_docs]: https://pub.dev/documentation/en_logger/latest/en_logger/EnLoggerEntry/toJson.html
+[handler_docs]: https://pub.dev/documentation/en_logger/latest/en_logger/EnLoggerHandler-class.html
 [license_badge]: https://img.shields.io/badge/license-MIT-blue.svg
 [license_link]: https://opensource.org/licenses/MIT
 [package_badge]: https://img.shields.io/pub/v/en_logger.svg

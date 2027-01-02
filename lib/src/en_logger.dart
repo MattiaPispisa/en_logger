@@ -33,22 +33,6 @@ typedef EnLoggerErrorCallback = void Function(
 /// Returns the tags that describe the current state of the app, such as the
 /// current screen, the session or the active span of a tracing SDK.
 ///
-/// [EnLogger] calls it for each written log, when the log is called, and adds
-/// the returned tags to the ones of that log.
-///
-/// {@template en_logger_tags_merge}
-/// The tags of a log come from three sources. If the same key is in more than
-/// one, the most specific source wins:
-///
-/// 1. `tags` of the logging method: this log;
-/// 2. `zoneContextKeys`: the operation that is running, read from the `Zone`;
-/// 3. `tagsProvider`: the current state of the app.
-///
-/// A `null` value from the `Zone` or from `tagsProvider` is ignored, so it
-/// never hides the value of another source. A `null` passed to the logging
-/// method is kept, and replaces the value of the other sources.
-/// {@endtemplate}
-///
 /// ## Example:
 /// ```dart
 /// final logger = EnLogger(
@@ -64,6 +48,90 @@ typedef EnLoggerErrorCallback = void Function(
 ///
 /// To use several sources, join them with the spread operator:
 /// `() => {...sessionTags(), ...tracingTags()}`.
+///
+/// ## Rules
+/// {@template en_logger_tags_provider_rules}
+/// - The provider is called synchronously in the log call, in the `Zone` of the
+///   caller, once for each written log: it must be fast. It is not called if no
+///   handler writes the log.
+/// - It is shared with the instances created with
+///   [EnLogger.getConfiguredInstance].
+/// - If it throws, `onError` receives the error with a `null` handler, and the
+///   log is written without any of the provider's tags.
+/// - If the provider, or `onError` while it receives the provider's error,
+///   writes a log, that log is written without the provider's tags, to avoid an
+///   infinite recursion. This covers only logs written synchronously with the
+///   same logger or its instances. It doesn't cover an `onError` that logs
+///   after an `await`, nor one that logs when the `toString()` of a returned
+///   value throws: if that `toString()` always fails, the loop never ends.
+/// {@endtemplate}
+///
+/// ## Precedence of the tags
+/// {@template en_logger_tags_merge}
+/// The tags of a log come from three sources. If the same key is in more than
+/// one, the most specific source wins:
+///
+/// 1. `tags` of the logging method: this log;
+/// 2. `zoneContextKeys`: the operation that is running, read from the `Zone`;
+/// 3. `tagsProvider`: the current state of the app.
+///
+/// A `null` value from the `Zone` or from `tagsProvider` is ignored, so it
+/// never hides the value of another source. A `null` passed to the logging
+/// method is kept, and replaces the value of the other sources.
+/// {@endtemplate}
+///
+/// ## Values of the tags
+/// {@template en_logger_tags_values}
+/// Strings, numbers, booleans and `null` are kept as they are, and an iterable
+/// becomes a list of these values. Any other object is converted with
+/// `toString()`, after the log call: if the object changes in the meantime, the
+/// log may contain its new state. Prefer values that are already computed, e.g.
+/// `span.traceId` and not `span`.
+///
+/// If that `toString()` throws, `onError` receives the error with a `null`
+/// handler, and no handler writes the log.
+/// {@endtemplate}
+///
+/// ## Tracing
+/// [EnLogger] doesn't generate trace ids and has no dedicated fields for them:
+/// they are tags, and you choose their names.
+///
+/// - If your app opens the operation, put the ids in the `Zone` and read them
+///   with `zoneContextKeys`.
+/// - If your SDK exposes the active span synchronously, read it with a
+///   `tagsProvider`.
+///
+/// Use one of the two for each key. The `Zone` wins: if both set `span_id`, an
+/// inner span opened by a library, which only the provider can see, stays
+/// hidden.
+///
+/// {@macro en_logger_write_context}
+///
+/// ### Sentry
+/// `sentry` 10.10.0, with the default `stream` trace lifecycle, has no public
+/// API to read the active span. For your own operations, copy the ids into the
+/// `Zone` inside the callback of `Sentry.startSpan`:
+///
+/// ```dart
+/// final logger = EnLogger(
+///   handlers: [JsonLogHandler()],
+///   zoneContextKeys: {'trace_id', 'span_id'},
+/// );
+///
+/// await Sentry.startSpan(
+///   'create order',
+///   (span) => runZoned(
+///     () => orderService.create(id),
+///     zoneValues: {
+///       'trace_id': span.traceId.toString(),
+///       'span_id': span.spanId.toString(),
+///     },
+///   ),
+/// );
+/// ```
+///
+/// A span opened inside the callback doesn't change these ids. If Sentry
+/// doesn't record the span (e.g. tracing is not enabled), they are all zeros.
 typedef EnLoggerTagsProvider = Map<String, dynamic> Function();
 
 /// {@template en_logger}
@@ -87,6 +155,9 @@ typedef EnLoggerTagsProvider = Map<String, dynamic> Function();
 /// A closure is evaluated once per log, when the first of the handlers that
 /// will write the log is ready for it. The other handlers reuse the result.
 /// A slow closure delays only the handlers that will write that log.
+///
+/// A closure can be asynchronous. If it throws, `onError` receives the error
+/// and no handler writes the log.
 ///
 /// ## Tags & Zones
 /// [EnLogger] can automatically extract contextual data (tags)
@@ -136,6 +207,9 @@ typedef EnLoggerTagsProvider = Map<String, dynamic> Function();
 ///
 /// ## Precedence of the tags
 /// {@macro en_logger_tags_merge}
+///
+/// ## Values of the tags
+/// {@macro en_logger_tags_values}
 class EnLogger {
   /// # Constructor
   /// ## Description
@@ -152,8 +226,9 @@ class EnLogger {
   /// [zoneContextKeys] - Optional set of keys to extract
   /// from the current execution zone and attach as tags to every log event.
   ///
-  /// [includeCallerInfo] - If `true` `callerInfo` will be calculated
-  /// and provided to handlers (not available on Web)
+  /// [includeCallerInfo] - If `true` [EnLoggerEntry.callerInfo] will be
+  /// calculated and provided to handlers. Disabled by default.
+  /// {@macro en_logger_caller_info}
   ///
   /// [onError] - Optional callback invoked when an error occurs while
   /// processing a log. Errors never interrupt the logger: a failing handler
@@ -183,28 +258,17 @@ class EnLogger {
   ///
   /// [tagsProvider] - Optional function that returns tags to attach to every
   /// log event, read from the current state of the app.
-  /// It is called synchronously in the log call, in the `Zone` of the caller,
-  /// once for each written log: it must be fast. It is not called if no handler
-  /// writes the log.
-  /// Return strings, numbers or booleans that are already computed, e.g.
-  /// `span.traceId` and not `span`: other objects are converted with
-  /// `toString()` later, so the log may contain a newer state of the object.
-  /// If the provider throws, [onError] receives the error and the log is
-  /// written without any of the provider's tags.
-  /// If instead the `toString()` of a returned value throws, [onError] receives
-  /// the error and the log is not written, as for any other tag.
-  /// If the provider, or [onError] while it receives the provider's error,
-  /// writes a log, that log is written without the provider's tags, to avoid
-  /// an infinite recursion. This covers only logs written synchronously with
-  /// this logger or its instances. It doesn't cover an [onError] that logs
-  /// after an `await`, nor one that logs when the `toString()` of a returned
-  /// value throws: if that `toString()` always fails, the loop never ends.
-  /// Shared with the instances created with [getConfiguredInstance].
+  /// See [EnLoggerTagsProvider] for the examples and for tracing.
+  ///
+  /// {@macro en_logger_tags_provider_rules}
   ///
   /// {@macro en_logger}
   ///
   /// ## Precedence of the tags
   /// {@macro en_logger_tags_merge}
+  ///
+  /// ## Values of the tags
+  /// {@macro en_logger_tags_values}
   factory EnLogger({
     List<EnLoggerHandler>? handlers,
     PrefixFormat? defaultPrefixFormat,
@@ -422,8 +486,10 @@ class EnLogger {
   /// from the current execution zone and attach as tags to every log event.
   /// [zoneContextKeys] provided here will be merged with parent logger's keys.
   ///
-  /// [includeCallerInfo] - If `true` `callerInfo` will be calculated
-  /// and provided to handlers (not available on Web)
+  /// [includeCallerInfo] - If `true` [EnLoggerEntry.callerInfo] will be
+  /// calculated and provided to handlers. If not provided, the value of this
+  /// logger is used.
+  /// {@macro en_logger_caller_info}
   ///
   /// ## Returns
   /// Returns a new [EnLogger] instance with the configured prefix and handlers.

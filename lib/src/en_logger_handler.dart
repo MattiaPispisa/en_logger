@@ -97,13 +97,21 @@ abstract class EnLoggerHandler {
   /// read-only: changing [EnLoggerEntry.tags], a list inside them or
   /// [EnLoggerEntry.data] throws an [UnsupportedError].
   ///
+  /// {@template en_logger_write_context}
+  /// [EnLoggerHandler.write] never runs inside the log call. Global state read
+  /// there, such as the active span of a tracing SDK, may already belong to
+  /// another operation: use [EnLoggerEntry.tags] instead. This also applies to
+  /// SDK calls that read that state on their own, e.g. `Sentry.logger.info`.
+  /// {@endtemplate}
+  ///
   /// ## Waiting and errors
   /// The logger waits for the returned future before writing the next log to
   /// this handler, and [EnLogger.close] waits for it too.
   ///
   /// The other handlers don't wait for it: a slow handler delays only its own
   /// logs. Each handler receives its logs in order, but there is no guaranteed
-  /// order between different handlers.
+  /// order between different handlers: use
+  /// [EnLoggerEntryIterable.sortedBySequenceNumber] to restore it.
   ///
   /// The logs waiting for this handler stay in memory until it writes them.
   ///

@@ -58,7 +58,7 @@ class DevLogHandler extends EnLoggerHandler {
   /// (AND logic with [writeIfContains]).
   ///
   /// [useColors] - Whether to emit ANSI color codes. Defaults to `null`,
-  /// which auto-detects support for the current environment.
+  /// which auto-detects support for the current environment (`false` on Web).
   /// {@endtemplate}
   ///
   /// {@macro en_logger_handler_id}

@@ -19,6 +19,7 @@ Instead of restricting you to the standard debug console, `EnLogger` acts as a c
   * *Need remote crash reporting?* Create a handler that pipes messages directly to Sentry, Crashlytics, or Datadog.
 * **Lazy Evaluation:** Boost your app's performance with "lazy" logging. Wrap expensive string interpolations or data serializations in closures; if the log level is disabled, the computation is completely skipped (see the [Lazy messages](#lazy-messages) section for details).
 * **Zone:** Automatically extract contextual data (tags) from `Zone.current` and attach them to every log event.
+* **Tags from the app state:** `tagsProvider` adds the current screen, the session or the active trace to every log (see [Tags & Zones](#tags--zones) and [Tracing](#tracing)).
 * **Caller info** Indicates the exact location in your source code where the log was emitted
 * **Syslog Standards:** All log operations strictly adhere to the standard syslog severity levels (Emergency, Alert, Critical, Error, Warning, Notice, Info, Debug).
 * **Web support:** Works on every Dart platform, Web included (`isolateName` and `callerInfo` are `null` on Web, and colors are disabled by default).
@@ -40,6 +41,7 @@ To see these features in action, check out the [example project](./example/main.
     - [Instances](#instances)
     - [Lazy messages](#lazy-messages)
     - [Tags & Zones](#tags--zones)
+    - [Tracing](#tracing)
     - [Caller Info](#caller-info)
     - [Event id](#event-id)
     - [Handler queues](#handler-queues)
@@ -136,31 +138,110 @@ The message callbacks (e.g. the closure passed to `lazyDebug`) may be asynchrono
 EnLogger can automatically extract contextual data (tags) from Dart's [Zone.current] and attach them to every log event.
 By providing `zoneContextKeys` to the constructor, the logger will capture only the specified keys from the current execution zone.
 
-Additionally, every logging method accepts its own `tags` parameter. The handlers will receive a single, merged, and sanitized map containing both the requested zone tags and the method-specific tags.
+State that doesn't belong to a zone, such as the current screen, can be read with `tagsProvider`, a function that returns the tags to add.
 
+Additionally, every logging method accepts its own `tags` parameter. The handlers will receive a single, merged, and sanitized map containing the tags of all these sources.
 
 ```dart
+var currentScreen = 'home'; // the state of your app
+
 final logger = EnLogger(
-   zoneContextKeys: {#userId},
-   ...
+  handlers: [JsonLogHandler()],
+  zoneContextKeys: {#userId},
+  tagsProvider: () => {'screen': currentScreen},
 );
 
 runZoned(
-   () {
-     // In addition to the method tags, the zoneContextKeys 
-     // values will be extracted from the zones
-     logger
-       .debug('a debug message',
-          prefix: 'API Repository',
-          tags: {'custom_key':'custom_value'},
-          );
-   },
+  () {
+    // tags: screen: home, userId: 123, custom_key: custom_value
+    logger.debug(
+      'a debug message',
+      prefix: 'API Repository',
+      tags: {'custom_key': 'custom_value'},
+    );
+  },
   zoneValues: {
     #userId: 123,
-    #tenantId: 'abc'
+    #tenantId: 'abc', // not in zoneContextKeys: ignored
   },
- );
+);
+
+currentScreen = 'cart';
+logger.debug('another message'); // tags: screen: cart
 ```
+
+| The value belongs to... | Use |
+| --- | --- |
+| a single log | `tags` of the logging method |
+| an operation wrapped in a function (request id, user) | `zoneContextKeys` + `runZoned` |
+| the current state of the app (current screen, session) | `tagsProvider` |
+
+If the same key is in more than one source, the most specific one wins:
+
+1. `tags` of the logging method: this log;
+2. `zoneContextKeys`: the operation that is running, read from the `Zone`;
+3. `tagsProvider`: the current state of the app.
+
+A `null` value from the `Zone` or from `tagsProvider` is ignored, so it never hides the value of another source. A `null` passed to the logging method is kept, and replaces the value of the other sources.
+
+About `tagsProvider`:
+
+* It is synchronous and is called in the log call, once for each written log, so it must be fast. It is not called if no handler writes the log.
+* It is shared with the instances created with `getConfiguredInstance()`.
+* Return strings, numbers or booleans that are already computed, e.g. `span.traceId` and not `span`: other objects are converted with `toString()` later, so the log may contain a newer state of the object.
+* To use several sources, join them with the spread operator: `() => {...sessionTags(), ...tracingTags()}`.
+
+### Tracing
+
+To correlate logs with traces, add the ids as tags. `en_logger` doesn't generate ids and has no dedicated fields for them: they come from your tracing SDK or from your code, and you choose the tag names (`trace_id` and `span_id` here).
+
+**Your app opens the operation.** Put the ids in the `Zone`:
+
+```dart
+final logger = EnLogger(
+  handlers: [JsonLogHandler()],
+  zoneContextKeys: {'trace_id', 'span_id'},
+);
+
+await runZoned(
+  () => orderService.create(id), // logs as usual, unaware of the trace
+  zoneValues: {'trace_id': traceId, 'span_id': spanId},
+);
+```
+
+**Your SDK exposes the active span synchronously.** Read it with `tagsProvider`:
+
+```dart
+final logger = EnLogger(
+  handlers: [JsonLogHandler()],
+  tagsProvider: () {
+    // `activeSpan()` is a placeholder for the call of your tracing SDK
+    final span = activeSpan();
+    return {'trace_id': span?.traceId, 'span_id': span?.spanId};
+  },
+);
+```
+
+Use one of the two for each key: the `Zone` wins over `tagsProvider`. If both set `span_id`, an inner span opened by a library, which only the provider can see, stays hidden by the value in the `Zone`.
+
+**Sentry.** In [`sentry`](https://pub.dev/packages/sentry) 10.10.0, with the default `stream` trace lifecycle, there is no public API to read the active span: the span of `Sentry.startSpan` is in the `Zone` under a private key (`Sentry.getSpan()` returns `null` there), and the navigation and tap spans are global state. For your own operations, copy the ids into the `Zone` inside the callback of `Sentry.startSpan`, with the `zoneContextKeys` shown above:
+
+```dart
+await Sentry.startSpan(
+  'create order',
+  (span) => runZoned(
+    () => orderService.create(id),
+    zoneValues: {
+      'trace_id': span.traceId.toString(),
+      'span_id': span.spanId.toString(),
+    },
+  ),
+);
+```
+
+The ids are those of the span received by the callback: a span opened inside it doesn't change them. If Sentry doesn't record the span (e.g. tracing is not enabled), the ids are all zeros.
+
+> **Warning:** a handler must not read the active span in `write`, use `entry.tags` instead. `write` runs after the log call, when the span may be closed or another one may be active. This also applies to SDK calls that read it on their own: if a handler calls `Sentry.logger.info` and the span closes right after the log call, the log reaches Sentry without its `span_id`.
 
 ### Caller info
 `callerInfo` captures the exact location in your source code where a log was emitted. It provides the function name, file path, and line number (e.g., `AuthRepository.login (/lib/auth_repository.dart:142:5)`). 
@@ -230,6 +311,18 @@ final logger = EnLogger(
 ```
 
 If the `toString()` of a tag throws, the error is reported to `onError` once, with a `null` `handler`. That log is not written by any handler. The following logs are written as usual.
+
+For [`tagsProvider`](#tags--zones) there are two cases:
+
+* The provider throws: the error is reported to `onError`, with a `null` `handler`, and the log is written without any of the provider's tags.
+* The `toString()` of a value it returned throws: as for any other tag, the log is not written.
+
+Return strings, numbers or booleans.
+
+If the provider, or `onError` while it receives the provider's error, writes a log, that log is written without the provider's tags, to avoid an infinite recursion. This has two limits:
+
+* It covers only logs written synchronously: an `onError` that logs after an `await` is not protected.
+* It doesn't cover an `onError` that logs when the `toString()` of a returned value fails: if that `toString()` always fails, the loop never ends.
 
 ### Closing the logger
 

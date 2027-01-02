@@ -58,6 +58,8 @@ final class EnLoggerEntry {
   final String eventId;
 
   /// Additional tags attached to the log message. Empty if there are none.
+  ///
+  /// {@macro en_logger_tags_merge}
   final Map<String, dynamic> tags;
 
   /// A globally incrementing counter starting from 0.

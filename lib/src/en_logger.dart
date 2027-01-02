@@ -21,12 +21,50 @@ typedef EnLoggerLazyDataProvider = EnLoggerLazyProvider<List<EnLoggerData>>;
 /// Callback invoked when an error occurs while processing a log.
 ///
 /// [handler] is the [EnLoggerHandler] that failed, `null` if the error doesn't
-/// come from a handler (e.g. a custom [EnLoggerEventIdGenerator] fails).
+/// come from a handler: a custom [EnLoggerEventIdGenerator], an
+/// [EnLoggerTagsProvider], a lazy message or lazy data, or the `toString()` of
+/// the message or of a tag fails.
 typedef EnLoggerErrorCallback = void Function(
   Object error,
   StackTrace stackTrace,
   EnLoggerHandler? handler,
 );
+
+/// Returns the tags that describe the current state of the app, such as the
+/// current screen, the session or the active span of a tracing SDK.
+///
+/// [EnLogger] calls it for each written log, when the log is called, and adds
+/// the returned tags to the ones of that log.
+///
+/// {@template en_logger_tags_merge}
+/// The tags of a log come from three sources. If the same key is in more than
+/// one, the most specific source wins:
+///
+/// 1. `tags` of the logging method: this log;
+/// 2. `zoneContextKeys`: the operation that is running, read from the `Zone`;
+/// 3. `tagsProvider`: the current state of the app.
+///
+/// A `null` value from the `Zone` or from `tagsProvider` is ignored, so it
+/// never hides the value of another source. A `null` passed to the logging
+/// method is kept, and replaces the value of the other sources.
+/// {@endtemplate}
+///
+/// ## Example:
+/// ```dart
+/// final logger = EnLogger(
+///   handlers: [JsonLogHandler()],
+///   tagsProvider: () => {
+///     'screen': navigation.currentScreen,
+///     'trace_id': tracer.activeSpan?.traceId,
+///   },
+/// );
+///
+/// logger.info('Item added'); // with the current `screen` and `trace_id`
+/// ```
+///
+/// To use several sources, join them with the spread operator:
+/// `() => {...sessionTags(), ...tracingTags()}`.
+typedef EnLoggerTagsProvider = Map<String, dynamic> Function();
 
 /// {@template en_logger}
 /// # EnLogger
@@ -57,9 +95,13 @@ typedef EnLoggerErrorCallback = void Function(
 /// By providing `zoneContextKeys` to the constructor, the logger will capture
 /// only the specified keys from the current execution zone.
 ///
+/// State that doesn't belong to a [Zone], such as the current screen or the
+/// active span of a tracing SDK, can be read by a `tagsProvider`, called for
+/// every written log. See [EnLoggerTagsProvider].
+///
 /// Additionally, every logging method accepts its own `tags` parameter.
 /// The handlers will receive a single, merged, and sanitized map
-/// containing both the requested zone tags and the method-specific tags.
+/// containing the tags of all these sources.
 ///
 /// ## Example:
 ///
@@ -91,6 +133,9 @@ typedef EnLoggerErrorCallback = void Function(
 /// );
 /// ```
 /// {@endtemplate}
+///
+/// ## Precedence of the tags
+/// {@macro en_logger_tags_merge}
 class EnLogger {
   /// # Constructor
   /// ## Description
@@ -115,7 +160,8 @@ class EnLogger {
   /// doesn't prevent the other handlers, nor the following logs, from being
   /// written. If not provided, errors are ignored.
   /// The handler it receives is `null` if the error doesn't come from a handler
-  /// (e.g. a custom [eventIdGenerator] fails).
+  /// (a custom [eventIdGenerator], the [tagsProvider], a lazy message or lazy
+  /// data, or the `toString()` of the message or of a tag fails).
   /// Shared with the instances created with [getConfiguredInstance].
   ///
   /// [eventIdGenerator] - Generator of [EnLoggerEntry.eventId],
@@ -135,7 +181,30 @@ class EnLogger {
   /// Use [applyConfig] to replace it later.
   /// Shared with the instances created with [getConfiguredInstance].
   ///
+  /// [tagsProvider] - Optional function that returns tags to attach to every
+  /// log event, read from the current state of the app.
+  /// It is called synchronously in the log call, in the `Zone` of the caller,
+  /// once for each written log: it must be fast. It is not called if no handler
+  /// writes the log.
+  /// Return strings, numbers or booleans that are already computed, e.g.
+  /// `span.traceId` and not `span`: other objects are converted with
+  /// `toString()` later, so the log may contain a newer state of the object.
+  /// If the provider throws, [onError] receives the error and the log is
+  /// written without any of the provider's tags.
+  /// If instead the `toString()` of a returned value throws, [onError] receives
+  /// the error and the log is not written, as for any other tag.
+  /// If the provider, or [onError] while it receives the provider's error,
+  /// writes a log, that log is written without the provider's tags, to avoid
+  /// an infinite recursion. This covers only logs written synchronously with
+  /// this logger or its instances. It doesn't cover an [onError] that logs
+  /// after an `await`, nor one that logs when the `toString()` of a returned
+  /// value throws: if that `toString()` always fails, the loop never ends.
+  /// Shared with the instances created with [getConfiguredInstance].
+  ///
   /// {@macro en_logger}
+  ///
+  /// ## Precedence of the tags
+  /// {@macro en_logger_tags_merge}
   factory EnLogger({
     List<EnLoggerHandler>? handlers,
     PrefixFormat? defaultPrefixFormat,
@@ -144,6 +213,7 @@ class EnLogger {
     EnLoggerErrorCallback? onError,
     EnLoggerEventIdGenerator eventIdGenerator = _uuidV4Generator,
     EnLoggerConfig? config,
+    EnLoggerTagsProvider? tagsProvider,
   }) {
     return EnLogger._(
       handlers: handlers
@@ -159,6 +229,7 @@ class EnLogger {
         onError: onError,
         eventIdGenerator: eventIdGenerator,
         config: config ?? const EnLoggerConfig(),
+        tagsProvider: tagsProvider,
       ),
       includeCallerInfo: includeCallerInfo,
     );
@@ -411,9 +482,11 @@ class EnLogger {
   /// [stackTrace] - Optional stack trace associated with the error.
   ///
   /// [data] - Optional list of additional data to attach to the log message.
-  /// {@endtemplate}
   ///
   /// [tags] - Optional map of additional tags to attach to the log message.
+  ///          See [EnLoggerTagsProvider] for how they are merged with the
+  ///          tags of the other sources.
+  /// {@endtemplate}
   ///
   /// ## Example
   /// ```dart
@@ -594,6 +667,8 @@ class EnLogger {
   /// [data] - Optional list of additional data to attach to the log message.
   ///
   /// [tags] - Optional map of additional tags to attach to the log message.
+  ///          See [EnLoggerTagsProvider] for how they are merged with the
+  ///          tags of the other sources.
   /// {@endtemplate}
   ///
   /// ## Example
@@ -747,6 +822,8 @@ class EnLogger {
   /// will write.
   ///
   /// [tags] - Optional map of additional tags to attach to the log message.
+  ///          See [EnLoggerTagsProvider] for how they are merged with the
+  ///          tags of the other sources.
   /// {@endtemplate}
   ///
   /// ## Example
@@ -887,6 +964,8 @@ class EnLogger {
   /// will write.
   ///
   /// [tags] - Optional map of additional tags to attach to the log message.
+  ///          See [EnLoggerTagsProvider] for how they are merged with the
+  ///          tags of the other sources.
   /// {@endtemplate}
   ///
   /// ## Example
@@ -1119,15 +1198,6 @@ class EnLogger {
       return;
     }
 
-    final tags = <String, dynamic>{};
-    for (final key in _zoneContextKeys) {
-      final value = Zone.current[key];
-      if (value != null) {
-        tags[key is Symbol ? key.name : key.toString()] = value;
-      }
-    }
-    tags.addAll(data.tags ?? {});
-
     // The generator, or `onError` for its error, is writing this log: calling
     // the generator again could cause an infinite recursion.
     if (_sharedState.generatingEventId) {
@@ -1144,6 +1214,8 @@ class EnLogger {
     } finally {
       _sharedState.generatingEventId = false;
     }
+
+    final tags = _collectTags(data.tags);
 
     final richData = data.toData(
       timestamp: DateTime.now(),
@@ -1169,6 +1241,45 @@ class EnLogger {
 
     _pendingTasks.add(currentTask);
     currentTask.whenComplete(() => _pendingTasks.remove(currentTask)).ignore();
+  }
+
+  /// Merges the tags of a log: the last source added wins.
+  Map<String, dynamic> _collectTags(Map<String, dynamic>? methodTags) {
+    final tags = _providerTags();
+    for (final key in _zoneContextKeys) {
+      final value = Zone.current[key];
+      if (value != null) {
+        tags[key is Symbol ? key.name : key.toString()] = value;
+      }
+    }
+    return tags..addAll(methodTags ?? {});
+  }
+
+  /// A copy of the tags of the provider, without the `null` values.
+  ///
+  /// Empty if the provider fails: the error is reported.
+  Map<String, dynamic> _providerTags() {
+    final provider = _sharedState.tagsProvider;
+
+    // The provider, or `onError` for its error, is writing this log: calling
+    // the provider again could cause an infinite recursion.
+    if (provider == null || _sharedState.readingTagsProvider) {
+      return {};
+    }
+
+    _sharedState.readingTagsProvider = true;
+    try {
+      // the copy is inside the `try`: reading the returned map can fail too
+      return {
+        for (final tag in provider().entries)
+          if (tag.value != null) tag.key: tag.value,
+      };
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace, null);
+      return {};
+    } finally {
+      _sharedState.readingTagsProvider = false;
+    }
   }
 
   /// Whether [config] lets [handler] write a log with this [severity].
@@ -1244,17 +1355,23 @@ class _EnLoggerSharedState {
     required this.eventIdGenerator,
     required this.config,
     this.onError,
+    this.tagsProvider,
   });
 
   final EnLoggerErrorCallback? onError;
 
   final EnLoggerEventIdGenerator eventIdGenerator;
 
+  final EnLoggerTagsProvider? tagsProvider;
+
   /// The configuration in use, replaced by [EnLogger.applyConfig].
   EnLoggerConfig config;
 
   /// Whether [eventIdGenerator], or [onError] for its error, is running.
   bool generatingEventId = false;
+
+  /// Whether [tagsProvider], or [onError] for its error, is running.
+  bool readingTagsProvider = false;
 
   /// The loggers of the family that haven't released their handlers yet.
   final Set<EnLogger> openLoggers = {};

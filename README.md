@@ -25,28 +25,6 @@ Instead of restricting you to the standard debug console, `EnLogger` acts as a c
 
 This page shows the main points. All the rules are in the [API documentation][docs], and a complete program is in the [example](./example/main.dart).
 
-- [En Logger](#en-logger)
-  - [Installation](#installation)
-  - [Configuration](#configuration)
-    - [Fast setup](#fast-setup)
-    - [Prefix](#prefix)
-    - [Data](#data)
-    - [Instances](#instances)
-    - [Lazy messages](#lazy-messages)
-    - [Tags & Zones](#tags--zones)
-    - [Tracing](#tracing)
-    - [Caller Info](#caller-info)
-    - [Event id](#event-id)
-    - [Handler queues](#handler-queues)
-    - [Runtime configuration](#runtime-configuration)
-    - [Error handling](#error-handling)
-    - [Closing the logger](#closing-the-logger)
-    - [DevLogHandler](#devloghandler)
-    - [PrintLogHandler](#printloghandler)
-    - [JsonLogHandler](#jsonloghandler)
-    - [MemoryLogHandler](#memoryloghandler)
-    - [CustomHandler](#customhandler)
-
 ---
 
 ## Installation
